@@ -1,0 +1,32 @@
+{
+  "name": "project-reanimate",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI-powered incident investigation and verified remediation platform",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "packageManager": "pnpm@10.34.9",
+  "scripts": {
+    "build": "pnpm -r --filter '!project-reanimate' build",
+    "typecheck": "pnpm -r --filter '!project-reanimate' typecheck",
+    "lint": "pnpm -r --filter '!project-reanimate' lint",
+    "test:unit": "pnpm -r --filter '!project-reanimate' test:unit",
+    "test:integration": "pnpm -r --filter '!project-reanimate' test:integration",
+    "test:e2e": "pnpm --filter @reanimate/web test:e2e",
+    "db:migrate": "pnpm --filter @reanimate/core db:migrate",
+    "db:seed": "pnpm --filter @reanimate/core db:seed",
+    "infra:up": "docker compose -f packages/infra/docker-compose.yml up -d",
+    "infra:down": "docker compose -f packages/infra/docker-compose.yml down",
+    "infra:logs": "docker compose -f packages/infra/docker-compose.yml logs -f",
+    "dev": "pnpm -r --parallel --filter '!project-reanimate' dev",
+    "clean": "pnpm -r --filter '!project-reanimate' clean"
+  },
+  "workspaces": [
+    "apps/*",
+    "services/shop/*",
+    "packages/*"
+  ]
+}

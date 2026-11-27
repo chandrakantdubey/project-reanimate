@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Verify Task Completion",
+      "trigger": "PostTaskExec",
+      "description": "Verify spec task completion against acceptance criteria",
+      "action": {
+        "type": "agent",
+        "prompt": "A spec task was just completed. Before moving on:\n1. Verify the implementation actually satisfies the task's acceptance criteria — read the relevant spec requirements and check whether the code exists and is correct.\n2. If tests exist for this task, confirm they pass (or note that they need to be run).\n3. If the task introduced new API contracts or database schema, verify they match the shared Zod contracts in packages/contracts.\n4. Flag any missing pieces that must be addressed before the next task can safely proceed.\nDo not mark tasks complete based solely on file creation — verify real behavior."
+      }
+    }
+  ]
+}

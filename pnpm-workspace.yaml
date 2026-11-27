@@ -1,0 +1,7 @@
+packages:
+  - "apps/*"
+  - "services/shop/*"
+  - "packages/*"
+allowBuilds:
+  esbuild: true
+  protobufjs: true

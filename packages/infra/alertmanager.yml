@@ -1,0 +1,20 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: "reanimate"
+  group_by: ["alertname", "service", "environment"]
+  group_wait: 10s
+  group_interval: 30s
+  repeat_interval: 2m
+
+receivers:
+  - name: "reanimate"
+    webhook_configs:
+      - url: "http://host.docker.internal:3001/internal/alerts"
+        send_resolved: true
+        max_alerts: 50
+        http_config:
+          authorization:
+            credentials_file: /etc/alertmanager/webhook_secret
+        # Alertmanager retries on non-2xx

@@ -1,0 +1,33 @@
+groups:
+  - name: reanimate_shop
+    rules:
+      # Generic checkout error alert — same rule for all scenarios.
+      # No fault-identifying labels.
+      - alert: CheckoutHigh5xx
+        expr: |
+          (
+            sum(rate(http_server_request_duration_seconds_count{service="checkout",code=~"5.."}[1m]))
+            /
+            clamp_min(sum(rate(http_server_request_duration_seconds_count{service="checkout"}[1m])), 0.001)
+          ) > 0.20
+        for: 30s
+        labels:
+          severity: critical
+          service: checkout
+          environment: demo
+        annotations:
+          summary: "Checkout 5xx ratio above 20%"
+          description: "Checkout service is returning errors above the 20% threshold over the last minute."
+      # Alert payment server latency (used as evidence, not the primary fault alert)
+      - alert: PaymentHighLatency
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_server_request_duration_seconds_bucket{service="payment"}[2m]))
+          ) > 1.0
+        for: 1m
+        labels:
+          severity: warning
+          service: payment
+          environment: demo
+        annotations:
+          summary: "Payment p95 latency above 1s"

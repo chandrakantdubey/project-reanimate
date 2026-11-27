@@ -1,0 +1,31 @@
+{
+  "name": "@reanimate/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run",
+    "dev": "node --watch --loader ts-node/esm src/server.ts",
+    "start": "node dist/server.js",
+    "lint": "eslint src --ext .ts",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@reanimate/contracts": "workspace:*",
+    "@reanimate/core": "workspace:*",
+    "fastify": "5.12.8",
+    "@fastify/cors": "11.4.3",
+    "@fastify/helmet": "13.2.0",
+    "pino": "10.4.0",
+    "pino-pretty": "13.0.0",
+    "zod": "3.24.4"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.33",
+    "typescript": "5.8.3",
+    "vitest": "5.1.2",
+    "ts-node": "10.9.2"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "name": "@reanimate/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    },
+    "./db": {
+      "import": "./dist/db/index.js",
+      "types": "./dist/db/index.d.ts"
+    },
+    "./migrations": {
+      "import": "./dist/migrations/runner.js",
+      "types": "./dist/migrations/runner.d.ts"
+    },
+    "./incident": {
+      "import": "./dist/incident/index.js",
+      "types": "./dist/incident/index.d.ts"
+    },
+    "./outbox": {
+      "import": "./dist/outbox/index.js",
+      "types": "./dist/outbox/index.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc && cp src/migrations/*.sql dist/migrations/",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run --reporter=verbose --config vitest.config.ts",
+    "test:integration": "vitest run --reporter=verbose --config vitest.integration.config.ts",
+    "db:migrate": "node --loader ts-node/esm src/migrations/cli.ts",
+    "lint": "eslint src --ext .ts",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@reanimate/contracts": "workspace:*",
+    "pg": "8.16.0"
+  },
+  "devDependencies": {
+    "@types/pg": "8.11.14",
+    "typescript": "5.8.3",
+    "vitest": "5.1.2",
+    "fast-check": "4.11.0",
+    "@fast-check/vitest": "0.6.0",
+    "@vitest/coverage-v8": "5.1.2",
+    "ts-node": "10.9.2"
+  }
+}

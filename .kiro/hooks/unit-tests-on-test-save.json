@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Run Unit Tests on Test File Save",
+      "trigger": "PostFileSave",
+      "description": "Run unit tests when a test file is saved",
+      "matcher": "\\.(test|spec)\\.(ts|tsx)$",
+      "action": {
+        "type": "command",
+        "command": "cd /home/bluebrabbit/development/project-reanimate && pnpm test:unit --run 2>&1 | tail -20",
+        "timeout": 60
+      }
+    }
+  ]
+}
