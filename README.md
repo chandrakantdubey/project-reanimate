@@ -89,7 +89,20 @@ Architecture decisions: [Control plane](docs/adr/0001-control-plane.md) · [Dura
 
 ## Status
 
-In development. The capabilities above describe the product scope; the repository currently contains the product and engineering specifications.
+**Working.** The core investigation and evidence pipeline is functional. See `docs/ACCEPTANCE.md` for detailed verification status.
+
+| Component | Status |
+|---|---|
+| Reanimate Shop (checkout + payment services) | ✅ Running with real metrics + traces |
+| Alert ingestion + deduplication | ✅ Verified (10 webhooks → 1 incident) |
+| Evidence collection (Prometheus, Tempo, Loki, deployments) | ✅ Working (8 evidence items in Scenario B) |
+| Investigation pipeline | ✅ hypothesis_ready with mock LLM; real LLM via OPENAI_API_KEY |
+| Verification sandbox | ✅ 100ms fails test, 800ms passes (13 unit tests) |
+| Proposal/approval/PR API | ✅ Implemented; real GitHub PR needs GITHUB_TOKEN |
+| Public replay | ✅ Both scenario recordings accessible without credentials |
+| Security tests | ✅ 11 tests (401 auth, 413 oversized, replay isolation, deduplication) |
+| Next.js web app | ✅ All 8 routes build; runs against live API |
+| Docker infrastructure | ✅ Postgres, Redis, Prometheus, Alertmanager, Loki, Tempo |
 
 ## License
 
