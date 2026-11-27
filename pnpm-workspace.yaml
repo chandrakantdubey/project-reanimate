@@ -3,5 +3,8 @@ packages:
   - "services/shop/*"
   - "packages/*"
 allowBuilds:
+  '@tailwindcss/oxide': true
   esbuild: true
+  msgpackr-extract: true
   protobufjs: true
+  sharp: true

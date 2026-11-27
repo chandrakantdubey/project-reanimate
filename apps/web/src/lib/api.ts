@@ -1,0 +1,332 @@
+/**
+ * API client for Reanimate control plane.
+ * Used by both server components and client components.
+ */
+
+const API_URL =
+  typeof window !== "undefined"
+    ? (process.env["NEXT_PUBLIC_API_URL"] ?? "http://localhost:3001")
+    : (process.env["API_URL"] ?? "http://localhost:3001");
+
+const API_SECRET =
+  typeof window !== "undefined"
+    ? (process.env["NEXT_PUBLIC_API_SECRET"] ?? "")
+    : (process.env["REANIMATE_API_SECRET"] ?? "");
+
+function authHeaders(): Record<string, string> {
+  if (!API_SECRET) return {};
+  return { Authorization: `Bearer ${API_SECRET}` };
+}
+
+async function apiFetch<T>(
+  path: string,
+  options?: RequestInit
+): Promise<T> {
+  const url = `${API_URL}${path}`;
+  const res = await fetch(url, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeaders(),
+      ...options?.headers,
+    },
+  });
+
+  if (!res.ok) {
+    const body = await res.text();
+    throw new ApiError(res.status, body, path);
+  }
+
+  return res.json() as Promise<T>;
+}
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly body: string,
+    public readonly path: string
+  ) {
+    super(`API ${status} on ${path}: ${body}`);
+    this.name = "ApiError";
+  }
+}
+
+// ─── Incidents ────────────────────────────────────────────────────────────────
+
+export interface IncidentSummary {
+  id: string;
+  fingerprint: string;
+  alertname: string;
+  service: string;
+  environment: string;
+  severity: "critical" | "warning" | "info";
+  status: "firing" | "acknowledged" | "resolved";
+  summary: string | null;
+  startsAt: string;
+  resolvedAt?: string;
+  createdAt: string;
+}
+
+export interface IncidentListResponse {
+  items: IncidentSummary[];
+  nextCursor?: string;
+}
+
+export async function listIncidents(params?: {
+  status?: string;
+  service?: string;
+  cursor?: string;
+  limit?: number;
+}): Promise<IncidentListResponse> {
+  const qs = new URLSearchParams();
+  if (params?.status) qs.set("status", params.status);
+  if (params?.service) qs.set("service", params.service);
+  if (params?.cursor) qs.set("cursor", params.cursor);
+  if (params?.limit) qs.set("limit", String(params.limit));
+  return apiFetch(`/v1/incidents?${qs}`);
+}
+
+export interface IncidentDetail {
+  incident: IncidentSummary & {
+    projectId: string;
+    acknowledgedAt?: string;
+    updatedAt: string;
+    version: number;
+  };
+  investigations: InvestigationSummary[];
+  recentEvents: TimelineEvent[];
+}
+
+export async function getIncident(id: string): Promise<IncidentDetail> {
+  return apiFetch(`/v1/incidents/${id}`);
+}
+
+export async function acknowledgeIncident(id: string): Promise<void> {
+  await apiFetch(`/v1/incidents/${id}/acknowledge`, { method: "POST", body: "{}" });
+}
+
+// ─── Investigations ───────────────────────────────────────────────────────────
+
+export interface InvestigationSummary {
+  id: string;
+  incidentId: string;
+  state: string;
+  attempt: number;
+  model: string | null;
+  failureReason: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+}
+
+export interface EvidenceItem {
+  id: string;
+  investigationId: string;
+  kind: string;
+  source: string;
+  reference: Record<string, string>;
+  summary: string;
+  redacted: boolean;
+  redactionNote: string | null;
+  sha256: string;
+  occurredAt: string | null;
+  timeRangeStart: string | null;
+  timeRangeEnd: string | null;
+  collectedAt: string;
+  gapReason: string | null;
+}
+
+export interface HypothesisItem {
+  id: string;
+  investigationId: string;
+  rank: number;
+  summary: string;
+  confidence: "low" | "medium" | "high";
+  supportingEvidenceIds: string[];
+  contradictingEvidenceIds: string[];
+  alternatives: string[];
+  validationPlan: string[];
+  createdAt: string;
+}
+
+export interface InvestigationDetail {
+  investigation: InvestigationSummary & {
+    inputHash: string | null;
+    promptTokens: number | null;
+    completionTokens: number | null;
+    modelCallCount: number;
+  };
+  evidence: EvidenceItem[];
+  hypotheses: HypothesisItem[];
+}
+
+export async function getInvestigation(id: string): Promise<InvestigationDetail> {
+  return apiFetch(`/v1/investigations/${id}`);
+}
+
+export async function startInvestigation(
+  incidentId: string,
+  idempotencyKey: string
+): Promise<{ investigationId: string; queued: boolean }> {
+  return apiFetch(`/v1/incidents/${incidentId}/investigations`, {
+    method: "POST",
+    body: JSON.stringify({ idempotencyKey }),
+  });
+}
+
+// ─── Proposals ────────────────────────────────────────────────────────────────
+
+export interface ProposalDetail {
+  proposal: {
+    id: string;
+    incidentId: string;
+    investigationId: string;
+    repo: string;
+    baseBranch: string;
+    baseSha: string;
+    action: Record<string, unknown>;
+    diffContent: string;
+    diffHash: string;
+    policyVersion: string;
+    state: string;
+    version: number;
+    staleReason: string | null;
+    createdAt: string;
+    updatedAt: string;
+  };
+  verification?: {
+    id: string;
+    status: string;
+    originalResult: { passed: boolean; output: string; exitCode: number } | null;
+    patchedResult: { passed: boolean; output: string; exitCode: number } | null;
+    policyChecks: Array<{ rule: string; passed: boolean; detail?: string }>;
+    startedAt: string;
+    completedAt: string | null;
+  };
+  approval?: {
+    id: string;
+    actorId: string;
+    decision: "approved" | "rejected";
+    at: string;
+  };
+}
+
+export async function getProposal(id: string): Promise<ProposalDetail> {
+  return apiFetch(`/v1/proposals/${id}`);
+}
+
+export async function approveProposal(
+  id: string,
+  body: {
+    proposalVersion: number;
+    diffHash: string;
+    baseSha: string;
+    policyVersion: string;
+  }
+): Promise<{ approvalId: string }> {
+  return apiFetch(`/v1/proposals/${id}/approve`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function rejectProposal(
+  id: string,
+  body: { proposalVersion: number; reason: string }
+): Promise<{ approvalId: string }> {
+  return apiFetch(`/v1/proposals/${id}/reject`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function createPullRequest(
+  id: string,
+  idempotencyKey: string
+): Promise<{ prNumber: number | null; prUrl: string | null; created: boolean }> {
+  return apiFetch(`/v1/proposals/${id}/pull-request`, {
+    method: "POST",
+    body: JSON.stringify({ idempotencyKey }),
+  });
+}
+
+// ─── Lab ─────────────────────────────────────────────────────────────────────
+
+export interface LabStatus {
+  readiness: {
+    environment: string;
+    ready: boolean;
+    checks: Array<{ name: string; passed: boolean; message?: string }>;
+    activeRunId?: string;
+    checkedAt: string;
+  };
+  activeRun?: {
+    id: string;
+    environment: string;
+    status: string;
+    settings: { trafficRps: number; ttlSeconds: number };
+    startedAt: string;
+    expiresAt: string;
+  };
+}
+
+export async function getLabStatus(): Promise<LabStatus> {
+  return apiFetch("/v1/lab/status");
+}
+
+export async function startLabRun(params: {
+  scenario: "scenario_a" | "scenario_b";
+  trafficRps?: number;
+  idempotencyKey: string;
+}): Promise<{ runId: string; status: string }> {
+  return apiFetch("/v1/lab/runs", {
+    method: "POST",
+    body: JSON.stringify({
+      scenario: params.scenario,
+      settings: params.trafficRps ? { trafficRps: params.trafficRps } : undefined,
+      idempotencyKey: params.idempotencyKey,
+    }),
+  });
+}
+
+export async function resetLabRun(runId: string): Promise<{ status: string }> {
+  return apiFetch(`/v1/lab/runs/${runId}/reset`, {
+    method: "POST",
+    body: "{}",
+  });
+}
+
+// ─── Replay ───────────────────────────────────────────────────────────────────
+
+export interface ReplayRecording {
+  slug: string;
+  title: string;
+  description: string;
+  recordedAt: string;
+  replayLabel: string;
+  incident: IncidentSummary;
+  timeline: TimelineEvent[];
+  evidence: EvidenceItem[];
+  hypotheses: HypothesisItem[];
+  verification?: {
+    status: string;
+    policyChecks?: Array<{ rule: string; passed: boolean }>;
+  };
+  prUrl?: string;
+  prNumber?: number;
+}
+
+export async function getReplay(slug: string): Promise<ReplayRecording> {
+  return apiFetch(`/v1/replay/incidents/${slug}`, {
+    headers: {}, // No auth required
+  });
+}
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+export interface TimelineEvent {
+  id: string;
+  kind: string;
+  occurredAt: string;
+  summary?: string;
+}
