@@ -6,6 +6,8 @@ import type { WorkerConfig } from "../config.js";
 import { loadIncidentContext } from "../investigation/pipeline.js";
 import { collectPrometheusEvidence } from "../evidence/prometheus.js";
 import { collectGitHubEvidence } from "../evidence/github.js";
+import { collectLokiEvidence } from "../evidence/loki.js";
+import { collectTempoEvidence } from "../evidence/tempo.js";
 import { buildInvestigationPrompt, callLLM, validateHypothesisResponse } from "../llm/adapter.js";
 
 const logger = pino({ name: "worker:investigate" });
@@ -129,7 +131,97 @@ export async function runInvestigateJob(
       }
     }
 
-    // 3b. GitHub/deployment evidence
+    // 3b. Loki log evidence
+    const lokiEvidence = await collectLokiEvidence(
+      config.LOKI_URL,
+      incident.service,
+      incident.environment,
+      incident.startsAt
+    );
+
+    for (const ev of lokiEvidence) {
+      const evidenceId = randomUUID();
+      const content = ev.kind === "log" ? (ev as { content: unknown }).content : null;
+      const hash = ev.sha256;
+
+      await pool.query(
+        `INSERT INTO evidence
+           (id, investigation_id, kind, source, reference, summary, redacted,
+            redaction_note, sha256, content, occurred_at, time_range_start, time_range_end, gap_reason)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+        [
+          evidenceId,
+          investigationId,
+          ev.kind,
+          ev.source,
+          JSON.stringify(ev.reference),
+          ev.summary,
+          ev.redacted,
+          ev.kind === "log" ? (ev as { redactionNote?: string }).redactionNote ?? null : null,
+          hash,
+          JSON.stringify(content),
+          incident.startsAt,
+          ev.kind === "log" ? (ev as { timeRangeStart: string }).timeRangeStart : null,
+          ev.kind === "log" ? (ev as { timeRangeEnd: string }).timeRangeEnd : null,
+          ev.kind === "gap" ? (ev as { gapReason: string }).gapReason : null,
+        ]
+      );
+
+      if (ev.kind !== "gap") {
+        evidenceIds.push(evidenceId);
+        evidenceSummaries.push({
+          id: evidenceId,
+          kind: ev.kind,
+          source: ev.source,
+          summary: ev.summary,
+          reference: ev.reference as Record<string, string>,
+        });
+      }
+    }
+
+    // 3c. Tempo trace evidence
+    const tempoEvidence = await collectTempoEvidence(
+      config.TEMPO_URL,
+      incident.service,
+      incident.startsAt
+    );
+
+    for (const ev of tempoEvidence) {
+      const evidenceId = randomUUID();
+      const content = ev.kind === "trace" ? (ev as { content: unknown }).content : null;
+
+      await pool.query(
+        `INSERT INTO evidence
+           (id, investigation_id, kind, source, reference, summary, redacted, sha256, content, occurred_at, gap_reason)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [
+          evidenceId,
+          investigationId,
+          ev.kind,
+          ev.source,
+          JSON.stringify(ev.reference),
+          ev.summary,
+          ev.redacted,
+          ev.sha256,
+          JSON.stringify(content),
+          incident.startsAt,
+          ev.kind === "gap" ? (ev as { gapReason: string }).gapReason : null,
+        ]
+      );
+
+      if (ev.kind !== "gap") {
+        evidenceIds.push(evidenceId);
+        evidenceSummaries.push({
+          id: evidenceId,
+          kind: ev.kind,
+          source: ev.source,
+          summary: ev.summary,
+          reference: ev.reference as Record<string, string>,
+        });
+      }
+    }
+
+    // 3d. GitHub/deployment evidence
     const githubResult = await collectGitHubEvidence(
       pool,
       incident.service,

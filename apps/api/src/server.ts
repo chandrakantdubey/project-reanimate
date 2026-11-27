@@ -89,4 +89,11 @@ async function start() {
   process.on("SIGINT", shutdown);
 }
 
-start();
+// Only auto-start when this file is the main entry point (not imported in tests)
+const isMain =
+  process.argv[1] !== undefined &&
+  (process.argv[1].endsWith("server.js") || process.argv[1].endsWith("server.ts"));
+
+if (isMain) {
+  start();
+}
