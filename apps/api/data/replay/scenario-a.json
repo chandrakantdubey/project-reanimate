@@ -1,0 +1,119 @@
+{
+  "slug": "scenario-a",
+  "title": "Client Timeout Regression",
+  "description": "Checkout payment deadline reduced from 800ms to 100ms. Payment service unchanged at ~300ms. Reanimate identifies the client regression via deployment diff evidence.",
+  "recordedAt": "2026-11-27T15:34:20.722Z",
+  "replayLabel": "Recorded investigation — not live",
+  "incident": {
+    "id": "39ecd4f5-2532-421c-97c2-44ca06eeb815",
+    "fingerprint": "scenario-a-with-deploy-1795793613",
+    "alertname": "CheckoutHigh5xx",
+    "service": "checkout",
+    "environment": "demo",
+    "severity": "critical",
+    "status": "firing",
+    "summary": "Checkout 5xx ratio above 20%",
+    "startsAt": "2026-11-27T15:28:33.000Z",
+    "createdAt": "2026-11-27T15:33:33.928Z"
+  },
+  "timeline": [
+    {
+      "id": "82a6151d-ffa9-412f-97c0-b5cba0516517",
+      "kind": "investigation_started",
+      "occurredAt": "2026-11-27T15:33:35.374Z",
+      "capturedAt": "2026-11-27T15:33:35.374Z",
+      "eventSequence": "0",
+      "summary": "Evidence collection started"
+    },
+    {
+      "id": "68b71a95-17cf-4691-92fb-30c0bd233373",
+      "kind": "investigation_started",
+      "occurredAt": "2026-11-27T15:33:35.474Z",
+      "capturedAt": "2026-11-27T15:33:35.474Z",
+      "eventSequence": "1",
+      "summary": "AI analysis started"
+    },
+    {
+      "id": "fe480bda-7c2b-46c6-b7d9-a82b484b5f13",
+      "kind": "hypothesis_ready",
+      "occurredAt": "2026-11-27T15:33:35.489Z",
+      "capturedAt": "2026-11-27T15:33:35.489Z",
+      "eventSequence": "2",
+      "summary": "Investigation complete: 1 hypothesis(es), top confidence: medium"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "6480f75f-e377-424c-9146-4d3fd9174075",
+      "investigationId": "776edf61-06cb-4c05-b470-dafbd804a96c",
+      "kind": "metric",
+      "source": "prometheus",
+      "reference": {
+        "query": "histogram_quantile(0.95, sum by (le) (rate(payment_processing_duration_seconds_bucket[2m])))",
+        "metricName": "payment_p95_processing"
+      },
+      "summary": "payment_p95_processing: 1 series, 16 data points",
+      "redacted": false,
+      "sha256": "f91c4bab6a7c61b7e669557f70a9dd90e34b401d462f7c1e92572aec9a58b5a4",
+      "occurredAt": "2026-11-27T15:28:33.000Z",
+      "timeRangeStart": "2026-11-27T15:13:33.000Z",
+      "timeRangeEnd": "2026-11-27T15:33:33.000Z",
+      "collectedAt": "2026-11-27T15:33:35.425Z"
+    },
+    {
+      "id": "6a62afbf-ea67-4798-ae6b-5cfd695d16ac",
+      "investigationId": "776edf61-06cb-4c05-b470-dafbd804a96c",
+      "kind": "metric",
+      "source": "prometheus",
+      "reference": {
+        "query": "rate(checkout_payment_deadline_exceeded_total[1m])",
+        "metricName": "checkout_deadline_exceeded_rate"
+      },
+      "summary": "checkout_deadline_exceeded_rate: 1 series, 16 data points",
+      "redacted": false,
+      "sha256": "24fc0a2e94264b683d581640c3f8a0df0edbbac0eb8b895e26a14b5f3b4229b2",
+      "occurredAt": "2026-11-27T15:28:33.000Z",
+      "timeRangeStart": "2026-11-27T15:13:33.000Z",
+      "timeRangeEnd": "2026-11-27T15:33:33.000Z",
+      "collectedAt": "2026-11-27T15:33:35.432Z"
+    },
+    {
+      "id": "ace3bf51-29d3-415a-b49c-c978b00968cb",
+      "investigationId": "776edf61-06cb-4c05-b470-dafbd804a96c",
+      "kind": "deployment",
+      "source": "deployment_record",
+      "reference": {
+        "sha": "abc1234regression100ms",
+        "service": "checkout"
+      },
+      "summary": "Deployment: checkout at 2026-11-27T15:25:14.914Z, SHA abc1234r (score: 0.41)",
+      "redacted": false,
+      "sha256": "83fe4d3f396a3007c7bcf87531a1498da8718498808bf16ac062dd25e573d6e1",
+      "occurredAt": "2026-11-27T15:25:14.914Z",
+      "collectedAt": "2026-11-27T15:33:35.464Z"
+    }
+  ],
+  "hypotheses": [
+    {
+      "id": "e7e11eb8-3240-4101-a861-eb2fe2fa23b6",
+      "investigationId": "776edf61-06cb-4c05-b470-dafbd804a96c",
+      "rank": 0,
+      "summary": "Downstream dependency degradation: payment service latency increased beyond checkout deadline",
+      "confidence": "medium",
+      "supportingEvidenceIds": [
+        "6480f75f-e377-424c-9146-4d3fd9174075",
+        "6a62afbf-ea67-4798-ae6b-5cfd695d16ac",
+        "ace3bf51-29d3-415a-b49c-c978b00968cb"
+      ],
+      "contradictingEvidenceIds": [],
+      "alternatives": [
+        "Intermittent infrastructure issue"
+      ],
+      "validationPlan": [
+        "Review recent deployments",
+        "Compare client vs server latency"
+      ],
+      "createdAt": "2026-11-27T15:33:35.478Z"
+    }
+  ]
+}

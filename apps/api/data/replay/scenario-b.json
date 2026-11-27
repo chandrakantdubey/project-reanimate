@@ -1,0 +1,194 @@
+{
+  "slug": "scenario-b",
+  "title": "Downstream Dependency Degradation",
+  "description": "Payment service latency increased to ~1500ms. Checkout deadline (800ms) and revision unchanged. Same 5xx symptoms as Scenario A — different root cause. No timeout patch proposed.",
+  "recordedAt": "2026-11-27T15:38:58.582Z",
+  "replayLabel": "Recorded investigation — not live",
+  "incident": {
+    "id": "2fe3cd70-a2f1-4f32-8eb5-d791b8b55c56",
+    "fingerprint": "scenario-b-1795793893",
+    "alertname": "CheckoutHigh5xx",
+    "service": "checkout",
+    "environment": "demo",
+    "severity": "critical",
+    "status": "firing",
+    "summary": "Checkout 5xx ratio above 20%",
+    "startsAt": "2026-11-27T15:36:13.000Z",
+    "createdAt": "2026-11-27T15:38:13.733Z"
+  },
+  "timeline": [
+    {
+      "id": "5ccdf002-2487-467c-80aa-4bee25e2e165",
+      "kind": "investigation_started",
+      "occurredAt": "2026-11-27T15:38:13.846Z",
+      "capturedAt": "2026-11-27T15:38:13.846Z",
+      "eventSequence": "0",
+      "summary": "Evidence collection started"
+    },
+    {
+      "id": "1f6956a1-e9e1-4af2-bc21-8ea3913c2fb2",
+      "kind": "investigation_started",
+      "occurredAt": "2026-11-27T15:38:14.114Z",
+      "capturedAt": "2026-11-27T15:38:14.114Z",
+      "eventSequence": "1",
+      "summary": "AI analysis started"
+    },
+    {
+      "id": "af744cc9-e6af-401d-b1c4-65d573c41ef0",
+      "kind": "hypothesis_ready",
+      "occurredAt": "2026-11-27T15:38:14.132Z",
+      "capturedAt": "2026-11-27T15:38:14.132Z",
+      "eventSequence": "2",
+      "summary": "Investigation complete: 1 hypothesis(es), top confidence: medium"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "afc41a51-6491-4bce-a655-f56b91cda89c",
+      "investigationId": "21ef9157-eec4-4deb-81f9-8f1c72aa0323",
+      "kind": "metric",
+      "source": "prometheus",
+      "reference": {
+        "query": "histogram_quantile(0.95, sum by (le) (rate(payment_processing_duration_seconds_bucket[2m])))",
+        "metricName": "payment_p95_processing"
+      },
+      "summary": "payment_p95_processing: 1 series, 28 data points",
+      "redacted": false,
+      "sha256": "cb8ef89d6b880da04e3703ad15649964c0d228bbc5019ee2300e7b0cfbf0aef7",
+      "occurredAt": "2026-11-27T15:36:13.000Z",
+      "timeRangeStart": "2026-11-27T15:21:13.000Z",
+      "timeRangeEnd": "2026-11-27T15:41:13.000Z",
+      "collectedAt": "2026-11-27T15:38:13.929Z"
+    },
+    {
+      "id": "4d235429-47e6-4366-8f51-da016e9b83d5",
+      "investigationId": "21ef9157-eec4-4deb-81f9-8f1c72aa0323",
+      "kind": "metric",
+      "source": "prometheus",
+      "reference": {
+        "query": "rate(checkout_payment_deadline_exceeded_total[1m])",
+        "metricName": "checkout_deadline_exceeded_rate"
+      },
+      "summary": "checkout_deadline_exceeded_rate: 1 series, 26 data points",
+      "redacted": false,
+      "sha256": "758c95e5eb96c9c07760eaceb4c67c76dafdf8fb6f95949692d969e0aa466283",
+      "occurredAt": "2026-11-27T15:36:13.000Z",
+      "timeRangeStart": "2026-11-27T15:21:13.000Z",
+      "timeRangeEnd": "2026-11-27T15:41:13.000Z",
+      "collectedAt": "2026-11-27T15:38:13.939Z"
+    },
+    {
+      "id": "89af24c6-cb79-44ac-bad5-29d093516063",
+      "investigationId": "21ef9157-eec4-4deb-81f9-8f1c72aa0323",
+      "kind": "trace",
+      "source": "tempo",
+      "reference": {
+        "service": "checkout",
+        "traceId": "2dec282f9ca2e611e86f0eb2c5b13f62"
+      },
+      "summary": "Trace 2dec282f…: 1 spans, 0 errors, service=checkout",
+      "redacted": false,
+      "sha256": "28bfa773b2558a35eb614869696c9553e0d632bc562a1a899aaed6031d303e8e",
+      "occurredAt": "2026-11-27T15:36:13.000Z",
+      "collectedAt": "2026-11-27T15:38:14.066Z"
+    },
+    {
+      "id": "785aa7dd-69d5-4e1d-b9fe-5fc03bcf7fa8",
+      "investigationId": "21ef9157-eec4-4deb-81f9-8f1c72aa0323",
+      "kind": "trace",
+      "source": "tempo",
+      "reference": {
+        "service": "checkout",
+        "traceId": "12d6852521ae8a9e5c8b3cdffdaa4301"
+      },
+      "summary": "Trace 12d68525…: 1 spans, 0 errors, service=checkout",
+      "redacted": false,
+      "sha256": "e81177b6c959b2a43acc05e9a2c25e72caae79ad0a20b1310f16ef46a7cb9476",
+      "occurredAt": "2026-11-27T15:36:13.000Z",
+      "collectedAt": "2026-11-27T15:38:14.074Z"
+    },
+    {
+      "id": "a51a5acd-9276-4512-98c1-06548eefb600",
+      "investigationId": "21ef9157-eec4-4deb-81f9-8f1c72aa0323",
+      "kind": "trace",
+      "source": "tempo",
+      "reference": {
+        "service": "checkout",
+        "traceId": "3eed7eb82355dc8807320540a111cc73"
+      },
+      "summary": "Trace 3eed7eb8…: 1 spans, 0 errors, service=checkout",
+      "redacted": false,
+      "sha256": "d552a3435a529b8cb60fe27d254cd499feff20a207295f71c3b4ae36caea5965",
+      "occurredAt": "2026-11-27T15:36:13.000Z",
+      "collectedAt": "2026-11-27T15:38:14.084Z"
+    },
+    {
+      "id": "96a2d343-2a6f-4a88-abce-3bbc02550515",
+      "investigationId": "21ef9157-eec4-4deb-81f9-8f1c72aa0323",
+      "kind": "trace",
+      "source": "tempo",
+      "reference": {
+        "service": "checkout",
+        "traceId": "d54b35fb9af42181f1441d7d70d2ae36"
+      },
+      "summary": "Trace d54b35fb…: 1 spans, 0 errors, service=checkout",
+      "redacted": false,
+      "sha256": "1962a6ed7155088286387d6e91341a121c164204f4841b1e5d029549164d39e8",
+      "occurredAt": "2026-11-27T15:36:13.000Z",
+      "collectedAt": "2026-11-27T15:38:14.091Z"
+    },
+    {
+      "id": "ebf16756-299d-46f5-8328-1d9ff45b5331",
+      "investigationId": "21ef9157-eec4-4deb-81f9-8f1c72aa0323",
+      "kind": "trace",
+      "source": "tempo",
+      "reference": {
+        "service": "checkout",
+        "traceId": "38e64a1dcd51533579e3f518b9e3321a"
+      },
+      "summary": "Trace 38e64a1d…: 1 spans, 0 errors, service=checkout",
+      "redacted": false,
+      "sha256": "14ac4bac0df409229bea81cea053fad4ba780f821b89807db98835bbf9c57e1d",
+      "occurredAt": "2026-11-27T15:36:13.000Z",
+      "collectedAt": "2026-11-27T15:38:14.099Z"
+    },
+    {
+      "id": "e7fa4ef4-30bf-40e3-a55e-3f8a9d347ef3",
+      "investigationId": "21ef9157-eec4-4deb-81f9-8f1c72aa0323",
+      "kind": "deployment",
+      "source": "deployment_record",
+      "reference": {
+        "sha": "abc1234regression100ms",
+        "service": "checkout"
+      },
+      "summary": "Deployment: checkout at 2026-11-27T15:25:14.914Z, SHA abc1234r (score: 0.30)",
+      "redacted": false,
+      "sha256": "699f8af61ff482f59f8a01b565396d4283bdc59983cc7e80bc58e2a7ada44c18",
+      "occurredAt": "2026-11-27T15:25:14.914Z",
+      "collectedAt": "2026-11-27T15:38:14.108Z"
+    }
+  ],
+  "hypotheses": [
+    {
+      "id": "d0f43381-e493-4037-b8a7-e902940871d9",
+      "investigationId": "21ef9157-eec4-4deb-81f9-8f1c72aa0323",
+      "rank": 0,
+      "summary": "Downstream dependency degradation: payment service latency increased beyond checkout deadline",
+      "confidence": "medium",
+      "supportingEvidenceIds": [
+        "afc41a51-6491-4bce-a655-f56b91cda89c",
+        "4d235429-47e6-4366-8f51-da016e9b83d5",
+        "89af24c6-cb79-44ac-bad5-29d093516063"
+      ],
+      "contradictingEvidenceIds": [],
+      "alternatives": [
+        "Intermittent infrastructure issue"
+      ],
+      "validationPlan": [
+        "Review recent deployments",
+        "Compare client vs server latency"
+      ],
+      "createdAt": "2026-11-27T15:38:14.120Z"
+    }
+  ]
+}

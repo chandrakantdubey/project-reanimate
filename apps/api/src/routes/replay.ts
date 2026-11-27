@@ -4,7 +4,8 @@ import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const REPLAY_DIR = join(__dirname, "../../../data/replay");
+// dist/routes/replay.js → go up to dist/ → go up to apps/api/ → data/replay
+const REPLAY_DIR = join(__dirname, "../../data/replay");
 
 export async function registerReplayRoutes(app: FastifyInstance): Promise<void> {
   // GET /v1/replay/incidents/:slug
