@@ -4,12 +4,12 @@
     {
       "name": "TypeScript Check on Save",
       "trigger": "PostFileSave",
-      "description": "Run TypeScript type check on the affected package when a TS file is saved",
+      "description": "Typecheck the workspace package that owns the saved TypeScript file",
       "matcher": "\\.(ts|tsx)$",
       "action": {
         "type": "command",
-        "command": "cd /home/bluebrabbit/development/project-reanimate && pnpm --filter \"$(node -e \"const p=require('./package.json'); const ws=p.workspaces||[]; const f='$KIRO_FILE'; const pkg=ws.find(w=>f.includes(w.replace('/*','').replace('**',''))); console.log(pkg||'.')\")\" tsc --noEmit 2>&1 | head -20",
-        "timeout": 30
+        "command": "node scripts/kiro-hooks/typecheck-changed.mjs",
+        "timeout": 60
       }
     }
   ]

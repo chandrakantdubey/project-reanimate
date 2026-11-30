@@ -39,7 +39,15 @@ export async function registerProposalRoutes(
       [id]
     );
 
+    const pr = await pool.query(
+      "SELECT number, url, head_ref, created_at FROM pull_requests WHERE proposal_id = $1",
+      [id]
+    );
+
     return reply.status(200).send({
+      pullRequest: pr.rows[0]
+        ? { number: pr.rows[0].number, url: pr.rows[0].url, headRef: pr.rows[0].head_ref, createdAt: (pr.rows[0].created_at as Date).toISOString() }
+        : undefined,
       proposal: rowToProposal(proposal.rows[0]!),
       verification: verification.rows[0] ? rowToVerification(verification.rows[0]) : undefined,
       approval: approval.rows[0] ? rowToApproval(approval.rows[0]) : undefined,

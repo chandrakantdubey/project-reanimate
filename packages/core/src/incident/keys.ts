@@ -44,7 +44,11 @@ export function prIdempotencyKey(
   return createHash("sha256").update(canonical).digest("hex");
 }
 
-/** Deterministic head branch name for a Reanimate PR */
-export function prHeadBranch(diffHash: string): string {
-  return `reanimate/patch-${diffHash.slice(0, 12)}`;
+/**
+ * Deterministic head branch for a Reanimate PR, derived from the full PR identity
+ * (repo + base ref + base SHA + diff hash). The same diff on a new base commit gets a
+ * new branch; a retry of the same proposal reuses its branch.
+ */
+export function prHeadBranch(repo: string, baseRef: string, baseSha: string, diffHash: string): string {
+  return `reanimate/patch-${prIdempotencyKey(repo, baseRef, baseSha, diffHash).slice(0, 12)}`;
 }

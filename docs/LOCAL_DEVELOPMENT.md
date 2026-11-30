@@ -1,176 +1,122 @@
-# Local Development Setup
+# Local Development
+
+Every command here was run on Linux (Fedora, Docker 29, Node 22.23, pnpm 10.34) on 30 Nov 2026.
 
 ## Prerequisites
 
-| Requirement | Version | Notes |
-|---|---|---|
-| Node.js | ≥ 22 | `node --version` |
-| pnpm | ≥ 10 | `npm install -g pnpm` |
-| Docker | ≥ 24 | With Compose v2 (`docker compose version`) |
+| Requirement | Why |
+|---|---|
+| Node.js ≥ 22 | `process.loadEnvFile`, `--env-file-if-exists` |
+| pnpm ≥ 10 | workspace and frozen lockfile |
+| Docker + Compose v2 | Postgres, Redis, Prometheus, Alertmanager, OTel Collector, Loki, Tempo |
+| `gh` CLI, logged in (`gh auth login`, `repo` scope) | lab commits and draft PRs on the workload repo |
+| About 3 GB free RAM | infra containers plus seven Node processes |
 
-## Quick start (from clean clone)
+## Setup
 
 ```bash
-# 1. Install dependencies
 pnpm install --frozen-lockfile
-
-# 2. Configure environment
 cp .env.example .env
-# Edit .env — set REANIMATE_API_SECRET, ALERTMANAGER_WEBHOOK_SECRET
-# For investigation: set LLM_PROVIDER=openai and OPENAI_API_KEY
-
-# 3. Start infrastructure
-pnpm infra:up
-# Waits for: postgres, redis, prometheus, alertmanager, otel-collector, loki, tempo
-
-# 4. Apply database migrations
-pnpm db:migrate
-# Creates all 15 tables in a fresh schema
-
-# 5. Build all packages
-pnpm build
-
-# 6. Start services (each in a separate terminal)
-pnpm --filter @reanimate/api dev        # API on :3001
-pnpm --filter @reanimate/worker dev     # BullMQ worker
-pnpm --filter @reanimate/web dev        # UI on :3000
-pnpm --filter @reanimate/shop-checkout dev    # Checkout on :3011
-pnpm --filter @reanimate/shop-payment dev     # Payment on :3012
-pnpm --filter @reanimate/shop-storefront dev  # Storefront on :3010
 ```
 
-## Environment variables
+Edit `.env`:
 
-Copy `.env.example` to `.env`. Required variables:
-
-| Variable | Description | Example |
+| Variable | Required | Notes |
 |---|---|---|
-| `DATABASE_URL` | PostgreSQL connection | `postgresql://reanimate:reanimate_local@localhost:5432/reanimate` |
-| `REDIS_URL` | Redis connection | `redis://localhost:6379` |
-| `REANIMATE_API_SECRET` | API bearer token (≥32 chars) | `openssl rand -hex 32` |
-| `ALERTMANAGER_WEBHOOK_SECRET` | Alertmanager auth | `openssl rand -hex 16` |
-| `LLM_PROVIDER` | LLM provider | `openai` / `anthropic` / `mock` |
-| `OPENAI_API_KEY` | OpenAI key (if provider=openai) | `sk-...` |
-| `GITHUB_TOKEN` | GitHub token (for PR creation) | PAT with Contents+PR write |
-| `GITHUB_WORKLOAD_REPO` | Workload repository | `your-org/shop-workload` |
+| `REANIMATE_API_SECRET` | yes | ≥ 32 chars, `openssl rand -hex 32` |
+| `ALERTMANAGER_WEBHOOK_SECRET` | yes | ≥ 16 chars, `openssl rand -hex 16`; `dev-up.sh` writes it to `packages/infra/webhook_secret` for Alertmanager |
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | no | any OpenAI-compatible endpoint. Empty → rule-based mock, labelled as mock |
+| `GITHUB_REPO` | for lab/PRs | workload repo the investigator reads and PRs target |
 
-## Health checks
+Every process reads the repository-root `.env`. Values already set in the shell take precedence,
+which is how you override one setting for a single run.
 
-After startup, verify:
+Check the model endpoint before a run:
 
 ```bash
-curl http://localhost:3001/healthz          # {"status":"ok"}
-curl http://localhost:3001/readyz           # {"status":"ok","checks":{"database":true}}
-curl http://localhost:3011/healthz          # {"status":"ok","payment_timeout_ms":800}
-curl http://localhost:3012/healthz          # {"status":"ok","latency_ms":300}
-curl http://localhost:9090/-/ready          # 200 OK
-curl http://localhost:9093/-/ready          # 200 OK
+pnpm --filter @reanimate/worker build && cd apps/worker && node dist/llm/check.js
 ```
 
-## Running the two fault scenarios
-
-### Scenario A — Client timeout regression
+## Start and stop
 
 ```bash
-# 1. Start with healthy baseline (PAYMENT_TIMEOUT_MS=800 default)
-# 2. Generate healthy traffic
-RPS=10 TARGET_URL=http://localhost:3011/checkout \
-  node services/shop/traffic-generator/dist/index.js
-
-# 3. Inject regression — restart checkout with 100ms timeout
-PAYMENT_TIMEOUT_MS=100 node services/shop/checkout/dist/index.js
-
-# 4. Watch Prometheus: checkout 5xx > 20%
-# Alertmanager fires → API ingests → worker investigates
-# Expected: hypothesis identifies client deadline regression
-
-# 5. Reset
-PAYMENT_TIMEOUT_MS=800 node services/shop/checkout/dist/index.js
+./scripts/dev-up.sh          # docker compose up --wait, build, start apps, health summary
+SKIP_BUILD=1 ./scripts/dev-up.sh
+./scripts/dev-down.sh        # stop apps and infra containers
+./scripts/dev-down.sh --apps-only
 ```
 
-### Scenario B — Downstream dependency degradation
+`dev-up.sh` is idempotent: it stops copies it started before. PIDs and logs are in `.run/`
+(`.run/logs/api.log`, `worker.log`, `checkout.log`, `payment.log`, `storefront.log`, `web.log`).
+
+| Process | Port | Health |
+|---|---|---|
+| Web (Next.js) | 3000 | `/` |
+| API (Fastify) | 3001 | `/healthz`, `/readyz`, `/metrics` |
+| Storefront | 3010 | `/healthz` |
+| Checkout | 3011 | `/healthz`, `/metrics` |
+| Payment | 3012 | `/healthz`, `/metrics` |
+| Prometheus | 9090 | `/-/ready` |
+| Alertmanager | 9093 | `/-/ready` |
+| Loki | 3100 | `/ready` |
+| Tempo | 3200 | `/ready` |
+| OTel Collector | 4317/4318, health 13133 | `:13133/` |
+| Postgres / Redis | 5432 / 6379 | |
+
+The API applies database migrations at startup; `pnpm db:migrate` applies them on demand.
+
+## Run the scenarios
+
+From the UI: open `/lab`, wait for all readiness checks, press **Start run**. The run verifies a
+20 s healthy baseline, injects the fault, and links the incident when the alert fires (about 80 s).
+
+From the terminal, with the same API calls:
 
 ```bash
-# 1. Keep checkout at 800ms (unchanged)
-# 2. Increase payment latency to 1500ms
-curl -X POST http://localhost:3012/internal/config \
-  -H "Content-Type: application/json" \
-  -d '{"latency_ms": 1500}'
-
-# 3. Same alert fires, same investigation pipeline
-# Expected: hypothesis identifies downstream latency, no timeout patch
-
-# 4. Reset
-curl -X POST http://localhost:3012/internal/config \
-  -d '{"latency_ms": 300}'
+node scripts/scenario.mjs a --remediate --no-reset --expect client_config
+#   review and merge the draft PR on GitHub, then reset the run from /lab:
+#   the reset deploys the merged revision and the alert resolves
+node scripts/scenario.mjs b --remediate --expect downstream
 ```
 
-### Via Incident Lab UI
+Each run writes a record to `docs/evaluation/runs/`. Missing-evidence check: restart the worker with
+`PROMETHEUS_URL=http://localhost:9 TEMPO_URL=http://localhost:9` and run scenario b with
+`--expect insufficient`.
 
-Navigate to `http://localhost:3000/lab` and use the Start/Reset controls.
-
-## Running tests
+Capture public replays from finished incidents:
 
 ```bash
-# All unit + property tests
-pnpm test:unit
+cd apps/worker && node dist/replay/cli.js <incidentId> scenario-a "<title>" "<description>"
+```
 
-# TypeScript typecheck across all packages
+## Tests
+
+```bash
+pnpm lint
 pnpm typecheck
-
-# Full build
-pnpm build
-
-# Integration tests (requires running Postgres + Redis)
-pnpm test:integration
+pnpm test:unit                                   # API tests need the local Postgres
+pnpm --filter @reanimate/web exec playwright install chromium   # once
+pnpm --filter @reanimate/web exec playwright test               # needs the running stack
 ```
 
-## Alertmanager configuration
-
-The Alertmanager config in `packages/infra/alertmanager.yml` sends webhooks to
-`http://host.docker.internal:3001/internal/alerts`. The webhook secret must match
-`ALERTMANAGER_WEBHOOK_SECRET` in your `.env`.
-
-For the shared secret in Alertmanager, create the file it references:
-```bash
-echo -n "$ALERTMANAGER_WEBHOOK_SECRET" > packages/infra/webhook_secret
-docker compose -f packages/infra/docker-compose.yml restart alertmanager
-```
-
-## Infrastructure services
-
-| Service | Port | Purpose |
-|---|---|---|
-| PostgreSQL | 5432 | Source of truth |
-| Redis | 6379 | BullMQ queue |
-| Prometheus | 9090 | Metrics + alert evaluation |
-| Alertmanager | 9093 | Alert routing → webhook |
-| OTel Collector | 4317/4318 | OTLP ingestion |
-| Loki | 3100 | Log storage |
-| Tempo | 3200 | Trace storage |
-
-## Known limitations
-
-- Public replay requires running the scenarios live first to capture recordings
-- Lab controller for Scenario A currently records a deployment observation; in production
-  it would trigger an actual image swap via a deployment system
-- LLM provider `mock` returns deterministic placeholder hypotheses — real differential
-  diagnosis requires `openai` or `anthropic` with actual API keys
-- GitHub PR creation requires a valid token and an accessible repository
-- The verification sandbox (isolated patch runner) is stubbed; full isolation requires
-  a dedicated container runner implementation (M6)
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, the unit and integration tests against a
+Postgres service, the public-replay E2E subset and gitleaks.
 
 ## Troubleshooting
 
-**Docker containers not starting:** Ensure Docker daemon is running (`systemctl start docker`).
+| Symptom | Cause and fix |
+|---|---|
+| Lab start disabled | a readiness check fails; the Lab page shows which service is down |
+| No incident after 2 minutes | Prometheus target down (`localhost:9090/targets`), or Alertmanager cannot reach the API: check `packages/infra/webhook_secret` exists and matches `.env`, then `docker compose -f packages/infra/docker-compose.yml restart alertmanager` |
+| Webhook returns 401 | the secret in `webhook_secret` differs from `ALERTMANAGER_WEBHOOK_SECRET`; rerun `bash packages/infra/setup-alertmanager-secret.sh` |
+| Investigation `insufficient_evidence` | no metric samples: services were not scraped long enough or Prometheus was unreachable from the worker |
+| Investigation `failed` | see `failure_reason`; model errors (403 model access, timeouts, truncation) are recorded there |
+| Worker exits at start | half-configured LLM settings; the message names the missing variable |
+| Proposal `stale` | the workload base branch moved after approval; request a new investigation |
+| Port already in use | an old copy is running: `./scripts/dev-down.sh --apps-only` |
+| `host.docker.internal` unreachable from containers | Linux needs the `extra_hosts: host-gateway` entries in the compose file (present) and a firewall that allows the Docker bridge |
 
-**Database connection refused:** Check `DATABASE_URL` and that postgres container is healthy
-(`docker compose -f packages/infra/docker-compose.yml ps postgres`).
+## Cleanup
 
-**Alertmanager not sending webhooks:** Verify `webhook_secret` file and that
-`host.docker.internal` resolves from inside the container. On Linux, add
-`--add-host=host.docker.internal:host-gateway` to the alertmanager service.
-
-**Investigation returns insufficient_evidence:** This is correct when Prometheus is
-unreachable from the worker. Ensure the worker can reach `localhost:9090` and that
-the shop services have been generating traffic for at least 2 minutes.
+`./scripts/dev-down.sh` stops everything. `docker compose -f packages/infra/docker-compose.yml down -v`
+also deletes the Postgres, Prometheus, Loki and Tempo volumes.

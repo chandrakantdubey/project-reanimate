@@ -2,107 +2,137 @@
 
 **From production alert to verified fix.**
 
-Reanimate is an AI-powered incident investigation and remediation platform for software engineering and reliability teams. It connects operational telemetry with deployment history and source code, helping engineers understand what broke, why it broke and what change could resolve it — without handing production control to an AI agent.
+Reanimate investigates production incidents and proposes verified fixes without handing production
+control to an AI. A real alert becomes a durable incident. Reanimate gathers bounded evidence
+(metrics, logs, traces, deployments, source diffs), asks a model for evidence-cited hypotheses,
+and only for an evidence-supported configuration regression proposes a minimal patch. That patch is
+verified in isolation, approved by a human against its exact identity, and opened as a draft PR.
 
-## Why Reanimate?
+Built for Kiroween 2026 (Frankenstein category): it stitches together OpenTelemetry, Prometheus,
+Alertmanager, Loki, Tempo, Git history, an LLM and a sandboxed verifier into one workflow.
 
-An alert tells you that something is wrong, not necessarily why. Engineers must navigate dashboards, traces, logs and repositories, reconstruct a timeline, test hypotheses and translate the diagnosis into a safe change.
+![Incident Room](docs/assets/incident-room.png)
 
-Reanimate brings that work into a single evidence-driven incident workspace. Every diagnosis can be challenged, every proposed change can be inspected, and every external write requires explicit authorization.
+## What it does, measured
 
-## Product capabilities
+Two faults with the same symptom (checkout returns 504s, the same generic alert fires) and
+different causes, run blind and in random order through the same pipeline
+([full results](docs/evaluation/README.md)):
 
-| Capability | Experience |
-| --- | --- |
-| Incident Lab | Introduce controlled failures into an isolated distributed application and inspect the resulting incidents. |
-| Reanimate Shop | Exercise real checkout/payment HTTP calls using synthetic transactions and genuine telemetry. |
-| Incident detection | Turn real alerts into durable, deduplicated incident records. |
-| Mission Control | Understand affected services, active incidents, severity and integration health. |
-| Incident timeline | Connect errors, traces, logs and deployments in chronological order. |
-| Evidence explorer | Inspect bounded source excerpts, timestamps, trace identifiers and commit diffs. |
-| AI investigation | Review ranked hypotheses, supporting and contradictory evidence, and uncertainty. |
-| Remediation review | Inspect a minimal patch, policy checks and isolated test results. |
-| GitHub integration | Open a draft pull request after an authorized engineer approves the exact verified change. |
-| Incident replay | Explore a recorded investigation in a public read-only environment. |
+| Fault injected by the lab | Reanimate's diagnosis (gpt-6-luna) | Action | Outcome |
+|---|---|---|---|
+| A checkout deploy lowers the payment timeout 800 → 100 ms; payment still ~300 ms | "Checkout's payment timeout was reduced from 800 ms to 100 ms in the deployment shortly before the alert; payment processing takes about 300 ms, so checkout aborts first" | Restoration to the value at the previous deployed revision, verified, approved, [draft PR](https://github.com/chandrakantdubey/reanimate-shop-workload/pull/8) | Merged by a human; alert resolved 60 s after deploy |
+| Payment slows to ~1500 ms; checkout unchanged | "Payment processing reached 1500 ms … p95 rose from 0.344 s to 1.96 s, while checkout calls aborted at 800–803 ms" | Remediation withheld: no deployment supports a config change | Alert resolved after the dependency recovered |
+| Metrics and traces unavailable to the investigator | `insufficient_evidence` | No model call, no patch | Gaps shown per source |
 
-## From failure to recovery
+Detection took 80–85 s from fault to incident; investigation took 15 s with one model call (~3.5k tokens).
+This is a small controlled evaluation on one reference workload, not a claim of general accuracy.
+
+## How it works
 
 ```mermaid
 flowchart LR
-    A[Service failure] --> B[Alert]
-    B --> C[Incident]
-    C --> D[Evidence]
-    D --> E[Hypotheses]
-    E --> F[Patch proposal]
-    F --> G[Isolated tests]
-    G --> H{Human approval}
-    H -->|Approved| I[Draft pull request]
-    H -->|Rejected| J[Review or revise]
-    I -. Manual deployment .-> K[Recovery monitoring]
+  subgraph Shop[Reanimate Shop]
+    SF[storefront] --> CO[checkout] -->|HTTP, deadline| PA[payment]
+  end
+  CO & PA -->|OTLP traces| OT[OTel Collector] --> TE[Tempo]
+  CO & PA -->|logs| LO[Loki]
+  PR[Prometheus] -->|scrape| CO & PA
+  PR -->|CheckoutHigh5xx| AM[Alertmanager] -->|bearer webhook| API
+  API[Fastify API] --> DB[(PostgreSQL + outbox)] --> W[Worker]
+  W -->|bounded queries| PR & TE & LO
+  W -->|deployed SHAs, compare| GH[(workload repo via gh)]
+  W -->|redacted evidence bundle| LLM[OpenAI-compatible model]
+  W -->|policy + oracle| SB[credential-free verifier]
+  UI[Next.js] --> API
+  Human((operator)) -->|approve exact diff, then request PR| UI
+  W -->|draft PR, after approval| GH
 ```
 
-Reanimate separates observed facts from AI interpretation, test validation from service recovery, and public replay from private live operations. It does not automatically merge code, deploy changes or mutate production clusters.
+- **Deterministic gathering, constrained interpretation.** Code collects bounded evidence and
+  hashes every item. The model only interprets it, must return schema-valid JSON, and may cite
+  only evidence IDs that exist. No metrics means `insufficient_evidence` without asking a model.
+- **Blind investigation.** One generic alert rule and one prompt for every case. The scenario
+  choice lives only in the lab controller; commits, deploy records and labels are neutral.
+- **Evidence-derived remediation.** The proposed value is read from the config file at the
+  previous deployed SHA, never from a constant. Deterministic policy: one allowlisted file and
+  key, restoration only, diff touches nothing else.
+- **Verified before approval.** An independent oracle (not model-written) must fail on the
+  current value and pass on the proposed one.
+- **Human authorization, twice.** Approval binds to diff hash + base SHA + policy version. Opening
+  the PR is a separate request that rechecks every gate and branch freshness. Reanimate never
+  merges, deploys or rolls back.
+- **Durable and idempotent.** Transactional outbox, one investigation per alert episode, PR identity
+  from repo + base + SHA + diff, retries reconcile with GitHub instead of duplicating.
 
-## Experience Reanimate through Incident Lab
+## Quick start
 
-Reanimate Shop is a small working storefront with instrumented checkout and synthetic payment services. Incident Lab introduces controlled faults into this isolated workload, while Reanimate investigates independently from real metrics, logs, traces and deployed source changes.
+Prerequisites: Node 22, pnpm 10, Docker with Compose v2, and `gh auth login` (for the lab and PRs).
 
-| Incident | What changes | Expected outcome |
-| --- | --- | --- |
-| Client timeout regression | Checkout deadline falls from 800 ms to 100 ms; payment remains ~300 ms | Evidence-backed diagnosis, independently tested config correction and authorized draft PR |
-| Dependency degradation | Payment latency increases to ~1500 ms; checkout deadline and revision remain unchanged | Distinguish downstream slowdown, recommend next steps and avoid an unsupported patch |
-| Missing evidence | A material observability source is unavailable | Explicit uncertainty or abstention |
+```bash
+pnpm install --frozen-lockfile
+cp .env.example .env        # set REANIMATE_API_SECRET, ALERTMANAGER_WEBHOOK_SECRET; LLM_* optional
+./scripts/dev-up.sh         # infra + build + API, worker, Shop, web; prints health
+open http://localhost:3000
+```
 
-The first two incidents deliberately produce similar symptoms. The investigator never receives the injected scenario identity or expected answer. Synthetic transactions are not synthetic telemetry: actual requests, failures, alerts, model inference, tests and GitHub operations establish the result.
+Run a scenario end to end from the terminal (same calls as the Lab page):
 
-Explore both recorded investigations in public read-only replay, or run the protected live lab locally. A hosted interactive live lab is a later increment subject to safe isolation.
+```bash
+node scripts/scenario.mjs a --remediate --no-reset   # then review and merge the PR, reset from /lab
+node scripts/scenario.mjs b --remediate
+./scripts/dev-down.sh
+```
 
-## Architecture
+Without `LLM_*` settings the worker uses a rule-based mock and labels its output as such.
+Details: [local development](docs/LOCAL_DEVELOPMENT.md) and [lab runbook](docs/runbooks/DEMO.md).
 
-| Layer | Technology |
-| --- | --- |
-| Product interface | Next.js, TypeScript |
-| Control API | Fastify, Zod |
-| Durable state | PostgreSQL |
-| Asynchronous investigation | Redis, BullMQ, transactional outbox |
-| Telemetry | OpenTelemetry, Prometheus, Loki, Tempo |
-| Alert ingestion | Alertmanager |
-| Source and deployment context | GitHub App |
-| AI reasoning | Provider-neutral structured-output adapter |
-| Validation | Isolated, credential-free patch runner |
-| Local infrastructure | Docker Compose; optional Kubernetes/Kind |
+## Product surfaces
 
-Reanimate operates outside the application request path. The observability backends remain the source of raw telemetry; PostgreSQL stores incident state and bounded evidence snapshots.
+| Route | Screen |
+|---|---|
+| `/` | Product entry and workflow |
+| `/incidents` | Mission Control: incidents, filters, integration health |
+| `/incidents/:id` | Incident Room: timeline, evidence, hypotheses, actions, live updates |
+| `/incidents/:id/proposals/:id` | Remediation Review: diff, identity, policy checks, oracle results, approval, PR |
+| `/lab` | Incident Lab: readiness, fault controls, traffic, linked incident, reset |
+| `/shop` | Reanimate Shop: synthetic checkout through the real services |
+| `/replay/scenario-a`, `/replay/scenario-b` | Public read-only recordings of the two real investigations |
+
+## Quality
+
+| Check | Result |
+|---|---|
+| Unit, property-based and API integration tests (Vitest, fast-check) | 78 passing |
+| Browser E2E with axe WCAG A/AA, desktop and 360 px (Playwright) | 18 passing |
+| ESLint, strict TypeScript | clean |
+| Secret scan (gitleaks, full history) | no leaks |
+| CI | [`.github/workflows/ci.yml`](.github/workflows/ci.yml): lint, typecheck, tests with Postgres, public-replay E2E, gitleaks |
+
+## Known limitations
+
+- The verifier is a credential-free child process with a timeout and output cap. Network
+  egress denial and CPU/memory limits need a container runner and are not enforced yet.
+- Live mode uses a single shared bearer secret; the web app proxy has no user login. Keep the
+  live stack on localhost. Public exposure needs OIDC first.
+- Remediation is limited to one allowlisted configuration key, by design.
+- Evaluation covers two fault types on one workload; see [evaluation](docs/evaluation/README.md).
+- Model choice was limited to the models this API key can access (6 of 63 listed).
 
 ## Documentation
 
 | Area | Document |
-| --- | --- |
-| Product | [Requirements](docs/PRD.md), [Interface design](docs/design/INTERFACE.md), [Incident Lab and Shop](docs/INCIDENT_LAB.md) |
-| Engineering | [Architecture](docs/ARCHITECTURE.md), [Data model](docs/DATA_MODEL.md), [API contract](docs/API.md) |
-| Intelligence | [Investigation engine](docs/AI_ENGINE.md) |
-| Trust and reliability | [Security](docs/SECURITY.md), [Capacity and operations](docs/CAPACITY_AND_OPERATIONS.md) |
-| Development | [Local environment](docs/LOCAL_DEVELOPMENT.md), [Roadmap](docs/ROADMAP.md) |
-| Validation | [Acceptance criteria](docs/ACCEPTANCE.md), [Incident Lab runbook](docs/runbooks/DEMO.md) |
-
-Architecture decisions: [Control plane](docs/adr/0001-control-plane.md) · [Durable scheduling](docs/adr/0002-outbox.md) · [Human approval](docs/adr/0003-human-approval.md).
-
-## Status
-
-**Working.** The core investigation and evidence pipeline is functional. See `docs/ACCEPTANCE.md` for detailed verification status.
-
-| Component | Status |
 |---|---|
-| Reanimate Shop (checkout + payment services) | ✅ Running with real metrics + traces |
-| Alert ingestion + deduplication | ✅ Verified (10 webhooks → 1 incident) |
-| Evidence collection (Prometheus, Tempo, Loki, deployments) | ✅ Working (8 evidence items in Scenario B) |
-| Investigation pipeline | ✅ hypothesis_ready with mock LLM; real LLM via OPENAI_API_KEY |
-| Verification sandbox | ✅ 100ms fails test, 800ms passes (13 unit tests) |
-| Proposal/approval/PR API | ✅ Implemented; real GitHub PR needs GITHUB_TOKEN |
-| Public replay | ✅ Both scenario recordings accessible without credentials |
-| Security tests | ✅ 11 tests (401 auth, 413 oversized, replay isolation, deduplication) |
-| Next.js web app | ✅ All 8 routes build; runs against live API |
-| Docker infrastructure | ✅ Postgres, Redis, Prometheus, Alertmanager, Loki, Tempo |
+| Product | [Requirements](docs/PRD.md), [Interface](docs/design/INTERFACE.md), [Incident Lab](docs/INCIDENT_LAB.md) |
+| Engineering | [Architecture](docs/ARCHITECTURE.md), [Data model](docs/DATA_MODEL.md), [API](docs/API.md) |
+| Intelligence | [Investigation engine](docs/AI_ENGINE.md), [Evaluation results](docs/evaluation/README.md) |
+| Trust | [Security](docs/SECURITY.md), [Capacity and operations](docs/CAPACITY_AND_OPERATIONS.md) |
+| Delivery | [Local development](docs/LOCAL_DEVELOPMENT.md), [Roadmap](docs/ROADMAP.md), [Acceptance](docs/ACCEPTANCE.md), [Runbook](docs/runbooks/DEMO.md) |
+| Kiro | [How Kiro was used](docs/competition/KIRO_USAGE.md), [`.kiro/`](.kiro/) specs, steering and hooks |
+
+Architecture decisions: [control plane](docs/adr/0001-control-plane.md) ·
+[durable scheduling](docs/adr/0002-outbox.md) · [human approval](docs/adr/0003-human-approval.md) ·
+[gh CLI instead of a GitHub App](docs/adr/0004-gh-cli.md).
 
 ## License
 

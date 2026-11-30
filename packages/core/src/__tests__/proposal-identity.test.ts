@@ -42,18 +42,23 @@ describe("proposal identity invariants", () => {
     expect(prIdempotencyKey("repo", "main", "sha1", "hash2".padEnd(64, "0"))).not.toBe(base);
   });
 
-  it("PR head branch is derived from diff hash and starts with reanimate/", () => {
-    const diffHash = "a".repeat(64);
-    const branch = prHeadBranch(diffHash);
-    expect(branch.startsWith("reanimate/patch-")).toBe(true);
-    // Same diff → same branch (idempotent)
-    expect(prHeadBranch(diffHash)).toBe(branch);
+  it("PR head branch is deterministic for the same proposal identity", () => {
+    const args = ["owner/repo", "main", "c".repeat(40), "a".repeat(64)] as const;
+    expect(prHeadBranch(...args).startsWith("reanimate/patch-")).toBe(true);
+    expect(prHeadBranch(...args)).toBe(prHeadBranch(...args));
   });
 
   it("different diff hashes produce different head branches", () => {
-    const b1 = prHeadBranch("a".repeat(64));
-    const b2 = prHeadBranch("b".repeat(64));
-    expect(b1).not.toBe(b2);
+    expect(prHeadBranch("r/x", "main", "c".repeat(40), "a".repeat(64))).not.toBe(
+      prHeadBranch("r/x", "main", "c".repeat(40), "b".repeat(64))
+    );
+  });
+
+  it("regression: the same diff on a new base commit gets a new head branch", () => {
+    // Two scenario runs produce the identical 100 → 800 diff on different base commits.
+    // Keying the branch on the diff hash alone collided with the already-merged PR.
+    const diff = "f".repeat(64);
+    expect(prHeadBranch("r/x", "main", "1".repeat(40), diff)).not.toBe(prHeadBranch("r/x", "main", "2".repeat(40), diff));
   });
 });
 

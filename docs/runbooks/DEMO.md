@@ -43,3 +43,16 @@ Export sanitized, authentic recordings of both cases, including actual evidence,
 | Verification | Original failing and patched passing independent test for A |
 | Authorization | Explicit approval audit and confirmed real draft PR |
 | Replay | Sanitized records of both incident journeys |
+
+## Commands (as run on 30 Nov 2026)
+
+```bash
+./scripts/dev-up.sh                                            # stack + health summary
+node scripts/scenario.mjs a --remediate --no-reset --expect client_config
+gh pr merge <n> --repo chandrakantdubey/reanimate-shop-workload --merge   # the human approval of the change itself
+# then press "Stop traffic and reset to baseline" in /lab: the reset deploys the merged revision
+node scripts/scenario.mjs b --remediate --expect downstream
+```
+
+Each command writes a record to `docs/evaluation/runs/`. Expected timings: incident about 80 s after
+the start, diagnosis about 15 s later, alert resolved about 60–70 s after the fix or reset is deployed.

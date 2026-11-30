@@ -185,6 +185,7 @@ export async function startInvestigation(
 // ─── Proposals ────────────────────────────────────────────────────────────────
 
 export interface ProposalDetail {
+  pullRequest?: { number: number; url: string; headRef: string; createdAt: string };
   proposal: {
     id: string;
     incidentId: string;

@@ -83,7 +83,7 @@ export async function runPrJob(data: PrJobData, pool: Pool, _config: WorkerConfi
   const baseBranch: string = p.base_branch;
   const baseSha: string = p.base_sha;
   const action = p.action as PatchAction;
-  const headBranch = prHeadBranch(p.diff_hash);
+  const headBranch = prHeadBranch(repo, baseBranch, baseSha, p.diff_hash);
 
   try {
     // ── Gate: freshness ──
@@ -102,6 +102,15 @@ export async function runPrJob(data: PrJobData, pool: Pool, _config: WorkerConfi
     const recomputed = diffHash(unifiedDiff(action.filePath, before, after));
     if (recomputed !== p.diff_hash) {
       return markStale(pool, p, "Diff recomputed from the base revision does not match the approved diff hash");
+    }
+
+    // ── A head ref belongs to exactly one proposal ──
+    const owner = await pool.query<{ proposal_id: string }>(
+      "SELECT proposal_id FROM pull_requests WHERE repo = $1 AND head_ref = $2",
+      [repo, headBranch]
+    );
+    if (owner.rows[0] && owner.rows[0].proposal_id !== proposalId) {
+      return markFailed(pool, p, `Head branch ${headBranch} already belongs to proposal ${owner.rows[0].proposal_id}`);
     }
 
     // ── Push branch (idempotent) ──

@@ -126,15 +126,15 @@ try {
       });
       step("approved exact diff identity");
       await api(`/v1/proposals/${proposal.id}/pull-request`, { method: "POST", body: JSON.stringify({ idempotencyKey: randomUUID() }) });
+      // Request once; then only read state (re-POSTing would queue retries)
       const pr = await until("draft PR", async () => {
-        const r = await api(`/v1/proposals/${proposal.id}/pull-request`, { method: "POST", body: JSON.stringify({ idempotencyKey: randomUUID() }) });
-        if (r.prUrl) return r;
-        const p = (await api(`/v1/proposals/${proposal.id}`)).proposal;
-        if (["pr_failed", "stale"].includes(p.state)) throw new Error(`PR ${p.state}: ${p.staleReason ?? ""}`);
+        const d = await api(`/v1/proposals/${proposal.id}`);
+        if (d.pullRequest) return d.pullRequest;
+        if (["pr_failed", "stale"].includes(d.proposal.state)) throw new Error(`PR ${d.proposal.state}: ${d.proposal.staleReason ?? ""}`);
         return null;
-      }, 120_000, 4000);
-      step("draft PR opened", { prUrl: pr.prUrl });
-      record.remediation = { proposalId: proposal.id, prUrl: pr.prUrl };
+      }, 180_000, 4000);
+      step("draft PR opened", { prUrl: pr.url });
+      record.remediation = { proposalId: proposal.id, prUrl: pr.url };
     }
   }
 

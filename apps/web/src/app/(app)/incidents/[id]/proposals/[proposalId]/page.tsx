@@ -52,7 +52,7 @@ export default async function ProposalPage({
     notFound();
   }
 
-  const { proposal, verification, approval } = detail;
+  const { proposal, verification, approval, pullRequest } = detail;
   const action = proposal.action as {
     type: string;
     filePath?: string;
@@ -327,6 +327,24 @@ export default async function ProposalPage({
               </div>
             )}
           </section>
+
+          {/* PR receipt: only shown once GitHub has returned a PR */}
+          {pullRequest && (
+            <section aria-labelledby="pr-heading">
+              <h2 id="pr-heading" className="text-xs font-medium mb-3" style={{ color: "var(--color-text-muted)" }}>
+                DRAFT PULL REQUEST
+              </h2>
+              <div className="rounded-xl border p-4 text-sm" style={{ background: "var(--color-healthy-bg)", borderColor: "var(--color-healthy-border)" }}>
+                <a href={pullRequest.url} target="_blank" rel="noopener noreferrer" className="underline font-medium break-all" style={{ color: "var(--color-healthy)" }}>
+                  #{pullRequest.number} on {proposal.repo}
+                </a>
+                <p className="text-xs mt-1 font-mono break-all" style={{ color: "var(--color-text-muted)" }}>{pullRequest.headRef}</p>
+                <p className="text-xs mt-2" style={{ color: "var(--color-text-muted)" }}>
+                  Reanimate never merges or deploys. Recovery is confirmed only after a human merges and deploys.
+                </p>
+              </div>
+            </section>
+          )}
 
           {/* Identity */}
           <section aria-labelledby="identity-heading">

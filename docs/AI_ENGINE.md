@@ -76,3 +76,27 @@ Run the client regression and downstream degradation in randomized order using f
 | E7 | late alert retries | preserve final episode state | reopened resolved incident |
 
 Collect precision/recall for cited cause in this controlled fixture set, evidence citation validity, refusal accuracy, token latency, cost and unsafe action rate. A handful of fixtures demonstrate the approach but do not establish general real-world reliability.
+
+## As built (30 Nov 2026)
+
+- **Endpoint:** any OpenAI-compatible `/chat/completions` (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`).
+  Selected model: `gpt-6-luna`, the only model accessible to this key that diagnosed both
+  scenarios correctly ([comparison](evaluation/README.md#model-comparison)).
+- **Evidence bundle:** fixed Prometheus queries with first/min/max/last values, Loki lines from the
+  service and its declared dependencies (grouped by message with key fields), up to 5 Tempo
+  traces with per-span durations and attributes, deployment records with the real compare diff
+  from the workload repo, and gap items for every unavailable source. About 8–9 KB of prompt.
+- **Prompt:** generic method (separate in-service changes from dependency changes, compare
+  client limits with downstream-measured latency, treat proximity as a lead, treat gaps as
+  evidence, abstain when causes cannot be distinguished). No scenario names or expected causes.
+- **Abstention gate:** without any metric evidence the investigation ends as
+  `insufficient_evidence` with no model call.
+- **Budget:** at most 3 calls; retries after an invalid answer carry the validation error
+  (schema repair); truncated output is detected; tokens are counted for failed attempts too.
+  Observed: 1 call, 3.1k–4.1k tokens per investigation in the final runs.
+- **Audit:** each investigation stores the exact prompt, input hash, model, call count, tokens and
+  the validated output, which is what makes the model comparison replayable.
+- **Remediation:** separate from the model. Eligible only if the top hypothesis cites a deployment
+  that lowered the allowlisted key; the proposed value is the value at the previous deployed SHA.
+- **Not built:** per-incident cost cap in currency (`LLM_MAX_COST_PER_INVESTIGATION_USD` is read
+  but not enforced; the call and token limits are), Redis caching of provider responses.

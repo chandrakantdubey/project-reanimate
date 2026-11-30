@@ -56,8 +56,8 @@ describe("incident keys", () => {
   });
 
   it("PR head branch is deterministic and prefixed", () => {
-    const branch = prHeadBranch("a".repeat(64));
-    expect(branch).toBe("reanimate/patch-aaaaaaaaaaaa");
-    expect(branch.startsWith("reanimate/")).toBe(true);
+    const branch = prHeadBranch("owner/repo", "main", "b".repeat(40), "a".repeat(64));
+    expect(branch).toMatch(/^reanimate\/patch-[0-9a-f]{12}$/);
+    expect(prHeadBranch("owner/repo", "main", "b".repeat(40), "a".repeat(64))).toBe(branch);
   });
 });

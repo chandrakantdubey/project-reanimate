@@ -9,3 +9,4 @@
 - [x] Task 7: Create .env.example with all required variables documented; ensure .gitignore excludes .env
 - [x] Task 8: Configure Vitest for unit tests across the monorepo; add first property-based test for incident episode key stability
 - [x] Task 9: Verify: pnpm install + build + test:unit pass; docker compose up reaches healthy state
+- [x] Task 10: ESLint flat config, CI workflow, migration CLI (`pnpm db:migrate`), `scripts/dev-up.sh` / `dev-down.sh`

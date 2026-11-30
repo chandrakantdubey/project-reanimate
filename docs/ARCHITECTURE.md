@@ -130,3 +130,22 @@ For 10x scale: separate alert ingestion from investigation, shard queues by tena
 ## UI data delivery
 
 REST for durable CRUD, cursor-paginated incident lists. SSE for per-incident progress (`Last-Event-ID` and monotonically increasing event sequence), with polling fallback. Webhooks and worker events must never be the only data source for the UI.
+
+## As built (30 Nov 2026)
+
+Differences from the design above, and why:
+
+- **GitHub:** the authenticated `gh` CLI on the worker host instead of a GitHub App ([ADR 0004](adr/0004-gh-cli.md)).
+- **Logs:** checkout and payment push pino JSON lines straight to Loki (bounded buffer, 1 s flush)
+  instead of the OTel logs pipeline. Traces still go through the OTel Collector to Tempo.
+- **Lab traffic:** generated inside the worker process for the active run (bounded rate, stops on
+  reset or TTL). A worker restart resumes it from the reconciler.
+- **"Deployment":** the lab commits to the workload repo, then applies the committed value to the
+  running checkout through a lab-only `/internal/config` endpoint and records a deployment
+  observation (deployed SHA, previous SHA, compare URL). Merged PRs are deployed the same way by a
+  lab reset. There is no container image build.
+- **SSE:** the stream polls `incident_events` every 2 s and resumes from `Last-Event-ID`; the UI
+  refreshes on each event.
+- **Investigation scheduling:** one alert-driven investigation per incident (fixed job key);
+  further attempts are explicit operator actions.
+- **Not built:** Redis caching, Kubernetes/Kind, a reconciler for published-but-incomplete queue jobs.

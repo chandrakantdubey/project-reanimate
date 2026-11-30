@@ -52,3 +52,17 @@ Deliver one complete incident journey first, then prove the same investigation p
 P1: isolated hosted live lab, third application-regression scenario, trace-derived dependency topology, manually deployed fix recovery verification, richer integration setup and evidence search. P2: additional incident scenarios and providers, multi-project operations, SLO intelligence, recurring incident patterns and regional expansion.
 
 Scope decisions: prioritize genuine signals over visual extras; show unavailable sources rather than synthesizing evidence; restrict remediation to the checkout configuration and tests until broader policy and isolation are validated.
+
+## Status (30 Nov 2026)
+
+| Milestone | Status |
+|---|---|
+| M0 Foundation | Done: workspace, contracts, migrations (3), CI workflow, dev scripts |
+| M1 Detect | Done: Shop, lab with baseline/TTL, real alerts, deduplicated incidents |
+| M2 Understand | Done: metrics, logs, traces, deployments with real diffs, timeline, evidence explorer |
+| M3 Investigate | Done: blind A/B diagnosis with a real model, abstention, poisoned-log run, model comparison |
+| M4 Remediate | Done: evidence-derived patch, oracle verification, approval, draft PRs; verifier container isolation still open |
+| M5 Explore | Done: all screens, public replay of both real runs, WCAG AA checks, 360 px |
+| M6 Release | Partly: everything except a hosted public URL and the demo video |
+
+P1 items (hosted lab, third scenario, topology view, OIDC) are not started.

@@ -4,12 +4,12 @@
     {
       "name": "Run Unit Tests on Test File Save",
       "trigger": "PostFileSave",
-      "description": "Run unit tests when a test file is saved",
+      "description": "Run the unit and property test suites when a test file is saved and report the summary",
       "matcher": "\\.(test|spec)\\.(ts|tsx)$",
       "action": {
         "type": "command",
-        "command": "cd /home/bluebrabbit/development/project-reanimate && pnpm test:unit --run 2>&1 | tail -20",
-        "timeout": 60
+        "command": "pnpm test:unit 2>&1 | grep -E \"Tests |FAIL|×\" | head -20",
+        "timeout": 180
       }
     }
   ]

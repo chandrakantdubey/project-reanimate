@@ -59,3 +59,20 @@ Append-only audit records: actor ID, action, target ID, correlation ID, timestam
 ## Explicit prohibited MVP actions
 
 Autonomous deployment/rollback; `kubectl apply/delete`; GitHub merge to protected branch; updating unrelated repository paths; executing remote commands from LLM output; sending private repo/cluster secrets to a model; displaying unredacted operational logs in public replay.
+
+## Implementation status (30 Nov 2026)
+
+| Control | Status |
+|---|---|
+| Webhook bearer secret, 128 KB limit, schema validation | Implemented; tests for 401, 413, 422 |
+| Private API bearer secret; browser never receives it | Implemented; server-side proxy, E2E check on served HTML/JS |
+| Per-user auth, CSRF, RBAC, project isolation | **Not implemented.** One shared secret, one project; keep the live stack on localhost |
+| Ground-truth isolation | Scenario selector stays in `lab_run_ground_truth` and the lab module; neutral commits, release IDs and labels; generic prompt |
+| Telemetry and repo content as untrusted data | Evidence wrapped in markers in the prompt; pattern-based redaction of injection text in logs; [poisoned-log run](evaluation/README.md#prompt-injection-through-logs) |
+| Model output validation | Zod schema; every cited evidence ID must belong to the investigation; bounded repair retries |
+| Deterministic remediation policy | One file (`src/config/checkout.ts`), one key, restoration only, diff touches nothing else, value must equal the previous deployed revision |
+| Verifier isolation | Child process with an empty environment (PATH only), private temp dir, 30 s timeout, 1 MB output cap. **Not yet:** network egress denial, CPU/memory caps, non-root container. Needed before running anything but the fixed oracle |
+| Approval binding and PR gates | Diff hash + base SHA + policy version; PR job rechecks approval, verification, branch freshness and recomputed diff hash |
+| GitHub credentials | `gh` CLI login on the worker host ([ADR 0004](adr/0004-gh-cli.md)); no token in env; broader scopes than a GitHub App |
+| Secrets in repo/history | gitleaks in CI; full-history scan clean |
+| Lab controls | Fixed actions only (one config key, one latency value); no arbitrary targets, refs or commands; one active run; TTL reset |

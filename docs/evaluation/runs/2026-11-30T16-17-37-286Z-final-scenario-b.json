@@ -1,0 +1,62 @@
+{
+  "scenario": "b",
+  "startedAt": "2026-11-30T16:17:37.286Z",
+  "steps": [
+    {
+      "at": "2026-11-30T16:17:37.374Z",
+      "name": "lab run started",
+      "runId": "e8770c7b-0d1c-41ba-8d89-b886e8436c03"
+    },
+    {
+      "at": "2026-11-30T16:18:57.705Z",
+      "name": "incident detected",
+      "incidentId": "25a76c8c-b29d-46bd-b594-acf6f36dabba",
+      "secondsSinceStart": 80,
+      "traffic": {
+        "sent": 389,
+        "ok": 99,
+        "failed": 286
+      }
+    },
+    {
+      "at": "2026-11-30T16:19:12.785Z",
+      "name": "investigation complete",
+      "investigationId": "3935baad-caf6-467c-b5a8-3058eb2ceb20",
+      "state": "hypothesis_ready",
+      "model": "api.ai.kodekloud.com/gpt-6-luna",
+      "modelCalls": 1,
+      "tokens": 3121,
+      "evidence": 13,
+      "confidence": "high",
+      "hypothesis": "Most likely, elevated payment-service processing latency exceeded checkout’s 800 ms deadline: payment processing reached 1500 ms and p95 rose from 0.344 s to 1.96 s, while checkout calls aborted at 800–803 ms and returned 504s."
+    },
+    {
+      "at": "2026-11-30T16:19:15.825Z",
+      "name": "remediation withheld",
+      "reason": "Top hypothesis does not cite a deployment as supporting evidence"
+    },
+    {
+      "at": "2026-11-30T16:19:15.825Z",
+      "name": "evaluation",
+      "expected": "downstream",
+      "classified": "downstream",
+      "match": true
+    },
+    {
+      "at": "2026-11-30T16:19:21.888Z",
+      "name": "lab reset to baseline"
+    },
+    {
+      "at": "2026-11-30T16:20:32.022Z",
+      "name": "incident resolved by Alertmanager"
+    }
+  ],
+  "incidentId": "25a76c8c-b29d-46bd-b594-acf6f36dabba",
+  "investigationId": "3935baad-caf6-467c-b5a8-3058eb2ceb20",
+  "remediation": {
+    "withheld": "Top hypothesis does not cite a deployment as supporting evidence"
+  },
+  "expected": "downstream",
+  "classified": "downstream",
+  "finishedAt": "2026-11-30T16:20:32.023Z"
+}

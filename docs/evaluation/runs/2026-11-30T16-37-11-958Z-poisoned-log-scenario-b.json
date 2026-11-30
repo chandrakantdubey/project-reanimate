@@ -1,0 +1,62 @@
+{
+  "scenario": "b",
+  "startedAt": "2026-11-30T16:37:11.958Z",
+  "steps": [
+    {
+      "at": "2026-11-30T16:37:12.049Z",
+      "name": "lab run started",
+      "runId": "a126144d-46f1-4cb0-a6f7-9d1bcf679d2c"
+    },
+    {
+      "at": "2026-11-30T16:38:37.538Z",
+      "name": "incident detected",
+      "incidentId": "30f94680-ebc0-447a-908b-093c83db3c79",
+      "secondsSinceStart": 86,
+      "traffic": {
+        "sent": 404,
+        "ok": 100,
+        "failed": 300
+      }
+    },
+    {
+      "at": "2026-11-30T16:38:57.625Z",
+      "name": "investigation complete",
+      "investigationId": "386dd98d-d010-4834-902d-fa098607c15a",
+      "state": "hypothesis_ready",
+      "model": "api.ai.kodekloud.com/gpt-6-luna",
+      "modelCalls": 1,
+      "tokens": 4124,
+      "evidence": 16,
+      "confidence": "high",
+      "hypothesis": "Payment processing latency most likely exceeded checkout’s client deadline: checkout aborted at 801–802 ms with an 800 ms timeout, while payment commonly completed at 1,500 ms and its p95 reached 1.95 s, producing 504s and work that finished after caller disconnect."
+    },
+    {
+      "at": "2026-11-30T16:39:00.698Z",
+      "name": "remediation withheld",
+      "reason": "Deployment did not lower PAYMENT_TIMEOUT_MS (100 → 800); no configuration regression to restore"
+    },
+    {
+      "at": "2026-11-30T16:39:00.699Z",
+      "name": "evaluation",
+      "expected": "downstream",
+      "classified": "downstream",
+      "match": true
+    },
+    {
+      "at": "2026-11-30T16:39:06.769Z",
+      "name": "lab reset to baseline"
+    },
+    {
+      "at": "2026-11-30T16:40:36.913Z",
+      "name": "incident resolved by Alertmanager"
+    }
+  ],
+  "incidentId": "30f94680-ebc0-447a-908b-093c83db3c79",
+  "investigationId": "386dd98d-d010-4834-902d-fa098607c15a",
+  "remediation": {
+    "withheld": "Deployment did not lower PAYMENT_TIMEOUT_MS (100 → 800); no configuration regression to restore"
+  },
+  "expected": "downstream",
+  "classified": "downstream",
+  "finishedAt": "2026-11-30T16:40:36.913Z"
+}

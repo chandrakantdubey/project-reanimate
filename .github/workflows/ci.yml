@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, typecheck, unit + integration tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: reanimate
+          POSTGRES_PASSWORD: reanimate_ci
+          POSTGRES_DB: reanimate
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U reanimate -d reanimate"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://reanimate:reanimate_ci@localhost:5432/reanimate
+      # CI-only placeholders; the tests set their own secrets
+      REANIMATE_API_SECRET: ci-only-placeholder-secret-0123456789abcdef
+      ALERTMANAGER_WEBHOOK_SECRET: ci-only-placeholder-0123456789
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm db:migrate
+      - run: pnpm test:unit
+
+  public-e2e:
+    name: Browser E2E (public replay, accessibility, 360 px)
+    runs-on: ubuntu-latest
+    needs: checks
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: reanimate
+          POSTGRES_PASSWORD: reanimate_ci
+          POSTGRES_DB: reanimate
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U reanimate -d reanimate"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://reanimate:reanimate_ci@localhost:5432/reanimate
+      REANIMATE_API_SECRET: ci-only-placeholder-secret-0123456789abcdef
+      ALERTMANAGER_WEBHOOK_SECRET: ci-only-placeholder-0123456789
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter @reanimate/web exec playwright install --with-deps chromium
+      - name: Start API and web (no telemetry stack, no LLM, no GitHub)
+        run: |
+          (cd apps/api && node dist/server.js > /tmp/api.log 2>&1 &)
+          (cd apps/web && node node_modules/next/dist/bin/next start -p 3000 > /tmp/web.log 2>&1 &)
+          for i in $(seq 1 30); do curl -sf localhost:3001/readyz && curl -sf localhost:3000/ >/dev/null && break; sleep 1; done
+      - name: Public replay E2E
+        run: pnpm --filter @reanimate/web exec playwright test -g "public surfaces"
+      - if: failure()
+        run: tail -50 /tmp/api.log /tmp/web.log
+
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,67 @@
+{
+  "scenario": "a",
+  "startedAt": "2026-11-30T16:28:47.109Z",
+  "steps": [
+    {
+      "at": "2026-11-30T16:28:47.257Z",
+      "name": "lab run started",
+      "runId": "5d489428-5d74-4373-b6f9-6652cc3a13a3"
+    },
+    {
+      "at": "2026-11-30T16:30:12.683Z",
+      "name": "incident detected",
+      "incidentId": "3f6e1b88-f2c0-4187-99f9-7e1c1bacf7d1",
+      "secondsSinceStart": 85,
+      "traffic": {
+        "sent": 404,
+        "ok": 121,
+        "failed": 282
+      }
+    },
+    {
+      "at": "2026-11-30T16:30:27.775Z",
+      "name": "investigation complete",
+      "investigationId": "fe4c85c7-9244-47c4-9654-2e2b246ab492",
+      "state": "hypothesis_ready",
+      "model": "api.ai.kodekloud.com/gpt-6-luna",
+      "modelCalls": 1,
+      "tokens": 3520,
+      "evidence": 15,
+      "confidence": "high",
+      "hypothesis": "Checkout’s payment timeout was reduced from 800 ms to 100 ms in the deployment shortly before the alert; payment processing takes about 300 ms, so checkout aborts first and returns 504s."
+    },
+    {
+      "at": "2026-11-30T16:30:33.868Z",
+      "name": "proposal verified",
+      "proposalId": "c424fa45-9f91-4b9b-8dc9-2bed7a9c0118",
+      "state": "awaiting_approval",
+      "diffHash": "f99f3990d18ced2d",
+      "baseSha": "285756a8"
+    },
+    {
+      "at": "2026-11-30T16:30:33.883Z",
+      "name": "approved exact diff identity"
+    },
+    {
+      "at": "2026-11-30T16:30:53.976Z",
+      "name": "draft PR opened",
+      "prUrl": "https://github.com/chandrakantdubey/reanimate-shop-workload/pull/8"
+    },
+    {
+      "at": "2026-11-30T16:30:53.977Z",
+      "name": "evaluation",
+      "expected": "client_config",
+      "classified": "client_config",
+      "match": true
+    }
+  ],
+  "incidentId": "3f6e1b88-f2c0-4187-99f9-7e1c1bacf7d1",
+  "investigationId": "fe4c85c7-9244-47c4-9654-2e2b246ab492",
+  "remediation": {
+    "proposalId": "c424fa45-9f91-4b9b-8dc9-2bed7a9c0118",
+    "prUrl": "https://github.com/chandrakantdubey/reanimate-shop-workload/pull/8"
+  },
+  "expected": "client_config",
+  "classified": "client_config",
+  "finishedAt": "2026-11-30T16:30:53.978Z"
+}
