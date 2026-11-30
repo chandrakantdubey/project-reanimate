@@ -16,6 +16,7 @@ export async function registerAuthPlugin(
     if (
       url === "/healthz" ||
       url === "/readyz" ||
+      url === "/metrics" ||
       url.startsWith("/v1/replay/") ||
       url.startsWith("/replay/")
     ) {

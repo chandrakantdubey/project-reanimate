@@ -10,7 +10,6 @@
  * The output is safe for public read-only access without live credentials.
  */
 
-import { createHash } from "crypto";
 import { writeFile } from "fs/promises";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
@@ -107,7 +106,7 @@ export async function captureReplayRecording(
   const eventsResult = await pool.query(
     `SELECT id, kind, occurred_at, captured_at, event_sequence, summary, metadata
      FROM incident_events WHERE incident_id = $1
-     ORDER BY event_sequence ASC LIMIT 200`,
+     ORDER BY occurred_at ASC, event_sequence ASC LIMIT 200`,
     [incidentId]
   );
 
@@ -125,6 +124,7 @@ export async function captureReplayRecording(
   let verification: unknown = undefined;
   let prUrl: string | undefined;
   let prNumber: number | undefined;
+  let proposal: Record<string, unknown> | undefined;
 
   if (investigationId) {
     const evidenceResult = await pool.query(
@@ -147,7 +147,8 @@ export async function captureReplayRecording(
 
     // Find latest proposal for scenario A
     const proposalResult = await pool.query(
-      `SELECT p.id, p.diff_hash, p.state,
+      `SELECT p.id, p.diff_hash, p.state, p.repo, p.base_sha, p.diff_content, p.policy_version,
+              (SELECT a.at FROM approvals a WHERE a.proposal_id = p.id AND a.decision = 'approved' ORDER BY a.at DESC LIMIT 1) AS approved_at,
               v.status AS verification_status, v.original_result, v.patched_result,
               v.policy_checks, v.started_at AS v_started_at, v.completed_at AS v_completed_at,
               pr.url AS pr_url, pr.number AS pr_number
@@ -161,6 +162,15 @@ export async function captureReplayRecording(
 
     if (proposalResult.rows[0]) {
       const p = proposalResult.rows[0] as Record<string, unknown>;
+      proposal = {
+        repo: p["repo"],
+        baseSha: p["base_sha"],
+        diffHash: p["diff_hash"],
+        policyVersion: p["policy_version"],
+        state: p["state"],
+        diff: p["diff_content"],
+        approvedAt: p["approved_at"] ? (p["approved_at"] as Date).toISOString() : undefined,
+      };
       if (p["verification_status"]) {
         verification = {
           status: p["verification_status"],
@@ -200,7 +210,10 @@ export async function captureReplayRecording(
         : undefined,
       createdAt: (incident["created_at"] as Date).toISOString(),
     },
-    timeline: eventsResult.rows.map((r) => ({
+    timeline: eventsResult.rows.filter((r, i, all) =>
+      // one deployment event per revision
+      r.kind !== "deployment" || all.findIndex((x) => x.kind === "deployment" && x.metadata?.sha === r.metadata?.sha) === i
+    ).map((r) => ({
       id: r.id,
       kind: r.kind,
       occurredAt: (r.occurred_at as Date).toISOString(),
@@ -243,6 +256,7 @@ export async function captureReplayRecording(
       };
     }),
     verification: verification ?? undefined,
+    proposal,
     prUrl,
     prNumber,
   };

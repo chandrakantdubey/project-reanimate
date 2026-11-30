@@ -11,6 +11,7 @@ import { registerIncidentRoutes } from "./routes/incidents.js";
 import { registerLabRoutes } from "./routes/lab.js";
 import { registerReplayRoutes } from "./routes/replay.js";
 import { registerProposalRoutes } from "./routes/proposals.js";
+import { registerMetricsRoute } from "./routes/metrics.js";
 
 export async function buildServer() {
   const config = loadConfig();
@@ -54,6 +55,7 @@ export async function buildServer() {
   await registerLabRoutes(app, pool, config);
   await registerReplayRoutes(app);
   await registerProposalRoutes(app, pool);
+  await registerMetricsRoute(app, pool);
 
   return { app, pool, config };
 }

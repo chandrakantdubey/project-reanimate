@@ -7,6 +7,8 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const MIGRATIONS: Array<{ version: number; name: string; file: string }> = [
   { version: 1, name: "initial_schema", file: "001_initial_schema.sql" },
+  { version: 2, name: "lab_traffic", file: "002_lab_traffic.sql" },
+  { version: 3, name: "investigation_audit", file: "003_investigation_audit.sql" },
 ];
 
 export async function runMigrations(pool: Pool): Promise<void> {
@@ -45,7 +47,8 @@ export async function runMigrations(pool: Pool): Promise<void> {
     } catch (err) {
       await pool.query("ROLLBACK");
       throw new Error(
-        `Migration ${migration.version} failed: ${err instanceof Error ? err.message : String(err)}`
+        `Migration ${migration.version} failed: ${err instanceof Error ? err.message : String(err)}`,
+        { cause: err }
       );
     }
   }

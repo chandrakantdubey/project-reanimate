@@ -58,16 +58,12 @@ services:
     ports:
       - "4317:4317"   # OTLP gRPC
       - "4318:4318"   # OTLP HTTP
-      - "8888:8888"   # Collector metrics
+      - "13133:13133" # health_check extension (probed from the host by scripts/dev-up.sh;
+                      # the image is distroless, so no in-container healthcheck is possible)
     depends_on:
       - prometheus
       - loki
       - tempo
-    healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:13133/"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
 
   prometheus:
     image: prom/prometheus:v3.4.0

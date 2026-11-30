@@ -1,7 +1,6 @@
 import { getReplay, type ReplayRecording, type EvidenceItem, type HypothesisItem } from "@/lib/api";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { StatusBadge } from "@/components/ui/StatusBadge";
 
 function EvidenceCard({ ev }: { ev: EvidenceItem }) {
   const isGap = ev.kind === "gap";
@@ -122,7 +121,7 @@ export default async function ReplayPage({
     <div className="max-w-5xl mx-auto px-6 py-6">
       {/* Breadcrumb */}
       <nav className="text-xs mb-4" aria-label="Breadcrumb">
-        <Link href="/replay" className="hover:underline" style={{ color: "var(--color-text-muted)" }}>
+        <Link href="/replay" className="underline" style={{ color: "var(--color-text-muted)" }}>
           Replay
         </Link>
         <span className="mx-2" style={{ color: "var(--color-text-muted)" }} aria-hidden="true">/</span>
@@ -228,7 +227,7 @@ export default async function ReplayPage({
 
           <div className="grid lg:grid-cols-3 gap-6">
             {/* Evidence */}
-            <div className="lg:col-span-2 space-y-6">
+            <div className="lg:col-span-2 space-y-6 min-w-0">
               {recording.evidence.length > 0 && (
                 <section aria-labelledby="evidence-heading">
                   <h2
@@ -269,7 +268,7 @@ export default async function ReplayPage({
                             style={{ color: "var(--color-text-muted)" }}
                           >
                             {new Date(ev.occurredAt).toLocaleTimeString("en-US", {
-                              hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+                              hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "UTC",
                             })}
                           </time>
                           <div>
@@ -291,7 +290,7 @@ export default async function ReplayPage({
             </div>
 
             {/* Hypotheses panel */}
-            <div className="space-y-5">
+            <div className="space-y-5 min-w-0">
               <section aria-labelledby="hypotheses-heading">
                 <h2
                   id="hypotheses-heading"
@@ -353,6 +352,28 @@ export default async function ReplayPage({
                 </section>
               )}
 
+              {/* Recorded proposal */}
+              {recording.proposal && (
+                <section aria-labelledby="proposal-heading">
+                  <h2 id="proposal-heading" className="text-xs font-medium mb-3" style={{ color: "var(--color-text-muted)" }}>
+                    VERIFIED CHANGE
+                  </h2>
+                  <div className="rounded-lg border overflow-hidden" style={{ borderColor: "var(--color-border)" }}>
+                    <dl className="px-4 py-3 text-xs space-y-1" style={{ background: "var(--color-surface-2)", color: "var(--color-text-muted)" }}>
+                      <div><dt className="inline">Repository: </dt><dd className="inline font-mono">{recording.proposal.repo}</dd></div>
+                      <div><dt className="inline">Base SHA: </dt><dd className="inline font-mono">{recording.proposal.baseSha.slice(0, 12)}</dd></div>
+                      <div><dt className="inline">Diff hash: </dt><dd className="inline font-mono">{recording.proposal.diffHash.slice(0, 16)}…</dd></div>
+                      {recording.proposal.approvedAt && (
+                        <div><dt className="inline">Approved: </dt><dd className="inline">{new Date(recording.proposal.approvedAt).toLocaleString()}</dd></div>
+                      )}
+                    </dl>
+                    <pre className="p-4 text-xs overflow-x-auto" style={{ background: "var(--color-surface-0)", color: "var(--color-text-mono)", fontFamily: "var(--font-mono)" }} aria-label="Recorded unified diff" tabIndex={0}>
+                      <code>{recording.proposal.diff}</code>
+                    </pre>
+                  </div>
+                </section>
+              )}
+
               {/* PR receipt */}
               {recording.prUrl && (
                 <section aria-labelledby="pr-heading">
@@ -377,7 +398,7 @@ export default async function ReplayPage({
                       href={recording.prUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-xs underline block"
+                      className="text-xs underline block break-all"
                       style={{ color: "var(--color-healthy)" }}
                     >
                       {recording.prUrl}

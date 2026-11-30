@@ -37,6 +37,9 @@ const ConfigSchema = z.object({
 
   REMEDIATION_POLICY_VERSION: z.string().default("v1"),
 
+  /** Service topology used to widen evidence collection: "caller:callee,..." */
+  SERVICE_DEPENDENCIES: z.string().default("storefront:checkout,checkout:payment"),
+
   // Shop services (lab controller targets)
   PAYMENT_SERVICE_URL: z.string().url().default("http://localhost:3012"),
   CHECKOUT_SERVICE_URL: z.string().url().default("http://localhost:3011"),

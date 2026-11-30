@@ -10,38 +10,41 @@
   --color-border-subtle: #1e2430;
 
   --color-text-primary: #e8ecf0;
-  --color-text-secondary: #8b96a8;
-  --color-text-muted: #4a5568;
+  --color-text-secondary: #a3adbd;
+  --color-text-muted: #8a94a7;      /* ≥4.5:1 on all surfaces (was #4a5568, 2.4:1) */
   --color-text-mono: #c8d8e8;
 
   /* Semantic status colors */
-  --color-firing: #e53e3e;
+  --color-firing: #fc8181;
   --color-firing-bg: rgba(229, 62, 62, 0.08);
   --color-firing-border: rgba(229, 62, 62, 0.25);
 
-  --color-warning: #d69e2e;
+  --color-warning: #f6c453;
   --color-warning-bg: rgba(214, 158, 46, 0.08);
   --color-warning-border: rgba(214, 158, 46, 0.25);
 
-  --color-healthy: #38a169;
+  --color-healthy: #68d391;
   --color-healthy-bg: rgba(56, 161, 105, 0.08);
   --color-healthy-border: rgba(56, 161, 105, 0.25);
 
-  --color-ai: #805ad5;
+  --color-ai: #b794f4;              /* ≥4.5:1 (was #805ad5, 3.5:1) */
+  --color-ai-solid: #6b46c1;        /* filled controls with white text (6.4:1) */
   --color-ai-bg: rgba(128, 90, 213, 0.08);
   --color-ai-border: rgba(128, 90, 213, 0.25);
 
-  --color-info: #3182ce;
+  --color-info: #63b3ed;
   --color-info-bg: rgba(49, 130, 206, 0.08);
   --color-info-border: rgba(49, 130, 206, 0.25);
 
   --font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, monospace;
 }
 
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+/* Tailwind preflight already resets margins/padding; keep custom base styles in the base layer
+   so utility classes (p-*, m-*, gap-*) can override them. */
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
 }
 
 html {

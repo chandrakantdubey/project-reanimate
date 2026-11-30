@@ -100,16 +100,22 @@ export async function registerIncidentRoutes(
     );
 
     const eventsResult = await pool.query(
-      `SELECT id, kind, occurred_at, summary
+      `SELECT id, kind, occurred_at, captured_at, summary
        FROM incident_events WHERE incident_id = $1
-       ORDER BY event_sequence DESC LIMIT 20`,
+       ORDER BY occurred_at ASC, event_sequence ASC LIMIT 200`,
       [id]
     );
 
     return reply.status(200).send({
       incident: rowToIncident(incidentResult.rows[0]),
       investigations: investigationsResult.rows.map(rowToInvestigation),
-      recentEvents: eventsResult.rows,
+      recentEvents: eventsResult.rows.map((e) => ({
+        id: e.id,
+        kind: e.kind,
+        occurredAt: (e.occurred_at as Date).toISOString(),
+        capturedAt: (e.captured_at as Date).toISOString(),
+        summary: e.summary ?? undefined,
+      })),
     });
   });
 
@@ -138,51 +144,63 @@ export async function registerIncidentRoutes(
     return reply.status(200).send({ status: "acknowledged" });
   });
 
-  // GET /v1/incidents/:id/events (SSE)
+  // GET /v1/incidents/:id/events (SSE). Postgres is the source of truth: the
+  // stream polls incident_events and resumes from Last-Event-ID.
   app.get("/v1/incidents/:id/events", async (request, reply) => {
     const { id } = request.params as { id: string };
-    const lastEventId = request.headers["last-event-id"] as string | undefined;
-    const lastSeq = lastEventId ? parseInt(lastEventId, 10) : -1;
+    const exists = await pool.query("SELECT 1 FROM incidents WHERE id = $1 AND project_id = $2", [
+      id,
+      "00000000-0000-0000-0000-000000000001",
+    ]);
+    if (!exists.rows[0]) {
+      return reply.status(404).send({ type: "https://reanimate.dev/errors/not-found", title: "Not Found", status: 404, traceId: request.id });
+    }
 
+    const header = request.headers["last-event-id"];
+    let lastSeq = typeof header === "string" && /^\d+$/.test(header) ? Number(header) : -1;
+
+    reply.hijack();
     reply.raw.writeHead(200, {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache",
-      "Connection": "keep-alive",
+      Connection: "keep-alive",
       "X-Accel-Buffering": "no",
     });
 
-    const sendEvent = (id: number, type: string, data: unknown) => {
-      reply.raw.write(`id: ${id}\nevent: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
+    let closed = false;
+    const push = async () => {
+      if (closed) return;
+      try {
+        const events = await pool.query(
+          `SELECT event_sequence, kind, occurred_at, summary
+           FROM incident_events WHERE incident_id = $1 AND event_sequence > $2
+           ORDER BY event_sequence ASC LIMIT 100`,
+          [id, lastSeq]
+        );
+        for (const ev of events.rows) {
+          lastSeq = Number(ev.event_sequence);
+          reply.raw.write(
+            `id: ${lastSeq}\nevent: incident.event\ndata: ${JSON.stringify({
+              incidentId: id,
+              kind: ev.kind,
+              occurredAt: (ev.occurred_at as Date).toISOString(),
+              summary: ev.summary,
+            })}\n\n`
+          );
+        }
+      } catch {
+        // transient DB error: the client keeps Last-Event-ID and the next poll retries
+      }
     };
 
-    // Send any existing events newer than lastSeq
-    const events = await pool.query(
-      `SELECT event_sequence, kind, occurred_at, summary, metadata
-       FROM incident_events WHERE incident_id = $1 AND event_sequence > $2
-       ORDER BY event_sequence ASC LIMIT 100`,
-      [id, lastSeq]
-    );
-
-    for (const ev of events.rows) {
-      sendEvent(ev.event_sequence, ev.kind, {
-        incidentId: id,
-        kind: ev.kind,
-        occurredAt: ev.occurred_at,
-        summary: ev.summary,
-      });
-    }
-
-    // Heartbeat to keep connection alive
-    const heartbeat = setInterval(() => {
-      reply.raw.write(": heartbeat\n\n");
-    }, 15_000);
-
-    request.socket.on("close", () => {
+    await push();
+    const poll = setInterval(push, 2000);
+    const heartbeat = setInterval(() => reply.raw.write(": heartbeat\n\n"), 15_000);
+    request.raw.on("close", () => {
+      closed = true;
+      clearInterval(poll);
       clearInterval(heartbeat);
     });
-
-    // Note: in production we'd use Postgres LISTEN/NOTIFY or Redis pub/sub
-    // For MVP the client polls on reconnect via Last-Event-ID
   });
 
   // POST /v1/incidents/:id/investigations

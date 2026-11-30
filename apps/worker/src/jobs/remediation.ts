@@ -85,9 +85,11 @@ export async function runProposeJob(
 
   const deployments = await pool.query<{ id: string; content: { sha?: string; previousSha?: string; service?: string } }>(
     `SELECT id, content FROM evidence
-     WHERE investigation_id = $1 AND kind = 'deployment'`,
+     WHERE investigation_id = $1 AND kind = 'deployment'
+     ORDER BY occurred_at DESC`,
     [investigationId]
   );
+  // Most recent deployment the hypothesis cites (rows are newest first)
   const cited = deployments.rows.find((d) => hypothesis.supporting_evidence_ids.includes(d.id));
   if (!cited) {
     return withhold("Top hypothesis does not cite a deployment as supporting evidence");
@@ -251,14 +253,17 @@ export async function appendIncidentEvent(
   summary: string,
   metadata: Record<string, unknown>
 ): Promise<void> {
-  try {
-    await pool.query(
-      `INSERT INTO incident_events (incident_id, event_sequence, kind, occurred_at, summary, metadata)
-       SELECT $1, COALESCE(MAX(event_sequence), -1) + 1, $2, now(), $3, $4
-       FROM incident_events WHERE incident_id = $1`,
-      [incidentId, kind, summary, JSON.stringify(metadata)]
-    );
-  } catch (err) {
-    logger.warn({ err, incidentId }, "Failed to append incident event");
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await pool.query(
+        `INSERT INTO incident_events (incident_id, event_sequence, kind, occurred_at, summary, metadata)
+         SELECT $1, COALESCE(MAX(event_sequence), -1) + 1, $2, now(), $3, $4
+         FROM incident_events WHERE incident_id = $1`,
+        [incidentId, kind, summary, JSON.stringify(metadata)]
+      );
+      return;
+    } catch (err) {
+      if (attempt === 2) logger.warn({ err, incidentId }, "Failed to append incident event");
+    }
   }
 }

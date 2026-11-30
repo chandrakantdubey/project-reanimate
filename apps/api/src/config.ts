@@ -14,7 +14,11 @@ const ConfigSchema = z.object({
   LOG_LEVEL: z
     .enum(["fatal", "error", "warn", "info", "debug", "trace"])
     .default("info"),
-  /** Comma-separated CORs origins */
+  CHECKOUT_SERVICE_URL: z.string().url().default("http://localhost:3011"),
+  PAYMENT_SERVICE_URL: z.string().url().default("http://localhost:3012"),
+  PROMETHEUS_URL: z.string().url().default("http://localhost:9090"),
+  ALERTMANAGER_URL: z.string().url().default("http://localhost:9093"),
+  /** Comma-separated CORS origins */
   CORS_ORIGINS: z.string().default("http://localhost:3000"),
 });
 

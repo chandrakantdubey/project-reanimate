@@ -2,6 +2,7 @@ import { getIncident, getInvestigation, type EvidenceItem, type HypothesisItem }
 import Link from "next/link";
 import { StatusBadge, statusForIncident, statusForInvestigation } from "@/components/ui/StatusBadge";
 import { notFound } from "next/navigation";
+import { IncidentActions } from "./IncidentActions";
 
 function formatTs(ts: string): string {
   return new Date(ts).toLocaleString("en-US", {
@@ -15,7 +16,8 @@ function EvidenceCard({ ev }: { ev: EvidenceItem }) {
   const isGap = ev.kind === "gap";
   return (
     <div
-      className="rounded-lg p-4 border"
+      id={`ev-${ev.id}`}
+      className="rounded-lg p-4 border scroll-mt-4"
       style={{
         background: isGap ? "var(--color-warning-bg)" : "var(--color-surface-2)",
         borderColor: isGap ? "var(--color-warning-border)" : "var(--color-border)",
@@ -123,7 +125,8 @@ function HypothesisCard({ h, rank }: { h: HypothesisItem; rank: number }) {
           </span>
           <div className="flex flex-wrap gap-1 mt-1">
             {h.supportingEvidenceIds.map((id) => (
-              <code
+              <a
+                href={`#ev-${id}`}
                 key={id}
                 className="text-xs px-1.5 py-0.5 rounded"
                 style={{
@@ -132,7 +135,7 @@ function HypothesisCard({ h, rank }: { h: HypothesisItem; rank: number }) {
                 }}
               >
                 {id.slice(0, 8)}
-              </code>
+              </a>
             ))}
           </div>
         </div>
@@ -145,7 +148,8 @@ function HypothesisCard({ h, rank }: { h: HypothesisItem; rank: number }) {
           </span>
           <div className="flex flex-wrap gap-1 mt-1">
             {h.contradictingEvidenceIds.map((id) => (
-              <code
+              <a
+                href={`#ev-${id}`}
                 key={id}
                 className="text-xs px-1.5 py-0.5 rounded"
                 style={{
@@ -154,7 +158,7 @@ function HypothesisCard({ h, rank }: { h: HypothesisItem; rank: number }) {
                 }}
               >
                 {id.slice(0, 8)}
-              </code>
+              </a>
             ))}
           </div>
         </div>
@@ -189,7 +193,11 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
   }
 
   const { incident, investigations, recentEvents } = incidentData;
-  const latestInvestigation = investigations[investigations.length - 1];
+  // Show the newest completed attempt; fall back to the newest attempt of any state
+  const latestInvestigation =
+    [...investigations].reverse().find((i) => ["hypothesis_ready", "insufficient_evidence"].includes(i.state)) ??
+    investigations[investigations.length - 1];
+  const withheld = [...recentEvents].reverse().find((e) => e.kind === "remediation_withheld");
 
   let investigationDetail = null;
   if (latestInvestigation && ["hypothesis_ready", "insufficient_evidence"].includes(latestInvestigation.state)) {
@@ -206,7 +214,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
       <nav className="text-xs mb-4" aria-label="Breadcrumb">
         <Link
           href="/incidents"
-          className="hover:underline"
+          className="underline"
           style={{ color: "var(--color-text-muted)" }}
         >
           Mission Control
@@ -268,7 +276,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
 
       <div className="grid lg:grid-cols-3 gap-6">
         {/* Timeline + Evidence */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="lg:col-span-2 space-y-6 min-w-0">
           {/* Timeline */}
           <section aria-labelledby="timeline-heading">
             <h2
@@ -299,7 +307,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
                         style={{ color: "var(--color-text-muted)" }}
                       >
                         {new Date(ev.occurredAt).toLocaleTimeString("en-US", {
-                          hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+                          hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "UTC",
                         })}
                       </time>
                       <div>
@@ -342,7 +350,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
         </div>
 
         {/* Investigation panel */}
-        <div className="space-y-6">
+        <div className="space-y-6 min-w-0">
           <section aria-labelledby="investigation-heading">
             <h2
               id="investigation-heading"
@@ -382,7 +390,7 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
                     label={latestInvestigation.state.replace(/_/g, " ")}
                   />
                   <span className="text-xs" style={{ color: "var(--color-text-muted)" }}>
-                    attempt {latestInvestigation.attempt + 1}
+                    attempt {latestInvestigation.attempt + 1} of {investigations.length}
                   </span>
                 </div>
 
@@ -394,7 +402,9 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
 
                 {latestInvestigation.failureReason && (
                   <p className="text-xs" style={{ color: "var(--color-firing)" }}>
-                    {latestInvestigation.failureReason}
+                    {latestInvestigation.failureReason.length > 240
+                      ? `${latestInvestigation.failureReason.slice(0, 240)}…`
+                      : latestInvestigation.failureReason}
                   </p>
                 )}
 
@@ -426,6 +436,14 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
                 ))}
               </div>
             )}
+
+            <IncidentActions
+              incidentId={incident.id}
+              investigationId={latestInvestigation?.id ?? null}
+              investigationState={latestInvestigation?.state ?? null}
+              proposals={investigationDetail?.proposals ?? []}
+              withheldReason={withheld?.summary ?? null}
+            />
 
             {/* Insufficient evidence */}
             {latestInvestigation?.state === "insufficient_evidence" && (

@@ -15,7 +15,7 @@ export function Nav() {
 
   return (
     <nav
-      className="flex items-center justify-between px-6 h-14 border-b"
+      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 sm:px-6 py-2 min-h-14 border-b"
       style={{ background: "var(--color-surface-1)", borderColor: "var(--color-border)" }}
       aria-label="Main navigation"
     >
@@ -28,14 +28,14 @@ export function Nav() {
       >
         <span
           className="w-7 h-7 rounded flex items-center justify-center text-white font-bold text-xs"
-          style={{ background: "var(--color-ai)" }}
+          style={{ background: "var(--color-ai-solid)" }}
           aria-hidden="true"
         >
           R
         </span>
         <span>Reanimate</span>
         <span
-          className="text-xs font-normal px-1.5 py-0.5 rounded"
+          className="hidden sm:inline text-xs font-normal px-1.5 py-0.5 rounded"
           style={{
             background: "var(--color-surface-3)",
             color: "var(--color-text-secondary)",
@@ -46,7 +46,7 @@ export function Nav() {
       </Link>
 
       {/* Navigation links */}
-      <ul className="flex items-center gap-1" role="list">
+      <ul className="flex flex-wrap items-center gap-1" role="list">
         {NAV_ITEMS.map((item) => {
           const isActive =
             item.href === "/"
@@ -57,7 +57,7 @@ export function Nav() {
             <li key={item.href}>
               <Link
                 href={item.href}
-                className="px-3 py-1.5 rounded text-sm transition-colors"
+                className="px-2 sm:px-3 py-1.5 rounded text-sm transition-colors"
                 style={{
                   color: isActive
                     ? "var(--color-text-primary)"
@@ -74,7 +74,7 @@ export function Nav() {
       </ul>
 
       {/* Mode indicator */}
-      <div className="flex items-center gap-2 text-xs" style={{ color: "var(--color-text-muted)" }}>
+      <div className="hidden md:flex items-center gap-2 text-xs" style={{ color: "var(--color-text-muted)" }}>
         <span
           className="w-1.5 h-1.5 rounded-full"
           style={{ background: "var(--color-healthy)" }}

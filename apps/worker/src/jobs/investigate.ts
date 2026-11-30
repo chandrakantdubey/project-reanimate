@@ -12,6 +12,15 @@ import { buildInvestigationPrompt, callLLM, validateHypothesisResponse } from ".
 
 const logger = pino({ name: "worker:investigate" });
 
+/** Parse "checkout:payment,storefront:checkout" into the downstream services of `service` */
+function dependenciesOf(spec: string, service: string): string[] {
+  return spec
+    .split(",")
+    .map((pair) => pair.trim().split(":"))
+    .filter(([from, to]) => from === service && to && /^[a-z][a-z0-9-]{0,40}$/.test(to))
+    .map(([, to]) => to as string);
+}
+
 const MAX_MODEL_CALLS = 3; // 2 analysis + 1 schema repair
 
 export interface InvestigateJobData {
@@ -76,7 +85,7 @@ export async function runInvestigateJob(
 
   // 3. Gather evidence
   const evidenceIds: string[] = [];
-  let evidenceSummaries: Array<{
+  const evidenceSummaries: Array<{
     id: string;
     kind: string;
     source: string;
@@ -133,12 +142,15 @@ export async function runInvestigateJob(
     }
 
     // 3b. Loki log evidence
-    const lokiEvidence = await collectLokiEvidence(
-      config.LOKI_URL,
-      incident.service,
-      incident.environment,
-      incident.startsAt
-    );
+    // Logs from the affected service and its declared downstream dependencies (topology config)
+    const logServices = [incident.service, ...dependenciesOf(config.SERVICE_DEPENDENCIES, incident.service)];
+    const lokiEvidence = (
+      await Promise.all(
+        logServices.map((svc) =>
+          collectLokiEvidence(config.LOKI_URL, svc, incident.environment, incident.startsAt)
+        )
+      )
+    ).flat();
 
     for (const ev of lokiEvidence) {
       const evidenceId = randomUUID();
@@ -265,6 +277,17 @@ export async function runInvestigateJob(
         ]
       );
 
+      const seen = await pool.query(
+        "SELECT 1 FROM incident_events WHERE incident_id = $1 AND kind = 'deployment' AND metadata->>'sha' = $2",
+        [incidentId, obs.sha]
+      );
+      if (!seen.rows[0]) await appendIncidentEvent(pool, incidentId, {
+        kind: "deployment",
+        occurredAt: obs.deployedAt,
+        summary: `checkout revision ${obs.sha.slice(0, 8)} deployed (previous ${obs.previousSha?.slice(0, 8) ?? "unknown"})`,
+        metadata: { sha: obs.sha, previousSha: obs.previousSha, evidenceId },
+      });
+
       evidenceIds.push(evidenceId);
       evidenceSummaries.push({
         id: evidenceId,
@@ -375,7 +398,12 @@ export async function runInvestigateJob(
 
   for (let attempt = 0; attempt < MAX_MODEL_CALLS; attempt++) {
     try {
-      llmResult = await callLLM(prompt, evidenceIds, config);
+      // Retries after an invalid answer carry the validation error (schema repair)
+      const attemptPrompt =
+        attempt > 0 && lastError && !/rate limited|timed out|abort|HTTP 5\d\d|API error 5/i.test(lastError)
+          ? `${prompt}\n\nYOUR PREVIOUS ANSWER WAS REJECTED: ${lastError.slice(0, 400)}\nReturn corrected JSON only.`
+          : prompt;
+      llmResult = await callLLM(attemptPrompt, evidenceIds, config);
       modelCallCount++;
       promptTokens += llmResult.promptTokens;
       completionTokens += llmResult.completionTokens;
@@ -383,6 +411,11 @@ export async function runInvestigateJob(
       break;
     } catch (err) {
       modelCallCount++;
+      const usage = (err as { usage?: { promptTokens: number; completionTokens: number } }).usage;
+      if (usage) {
+        promptTokens += usage.promptTokens;
+        completionTokens += usage.completionTokens;
+      }
       lastError = err instanceof Error ? err.message : String(err);
       logger.warn({ err, attempt, investigationId }, "LLM call failed");
       if (attempt < MAX_MODEL_CALLS - 1) {
@@ -422,11 +455,11 @@ export async function runInvestigateJob(
   if (validated.outcome === "insufficient_evidence") {
     await pool.query(
       `UPDATE investigations
-       SET state = 'insufficient_evidence', model = $2, input_hash = $3,
+       SET state = 'insufficient_evidence', model = $2, input_hash = $3, input_prompt = $7, model_output = $8,
            model_call_count = $4, prompt_tokens = $5, completion_tokens = $6,
            completed_at = now(), updated_at = now()
        WHERE id = $1`,
-      [investigationId, model, inputHash, modelCallCount, promptTokens, completionTokens]
+      [investigationId, model, inputHash, modelCallCount, promptTokens, completionTokens, prompt, JSON.stringify(validated)]
     );
 
     await appendIncidentEvent(pool, incidentId, {
@@ -466,11 +499,11 @@ export async function runInvestigateJob(
   // Update investigation to hypothesis_ready
   await pool.query(
     `UPDATE investigations
-     SET state = 'hypothesis_ready', model = $2, input_hash = $3,
+     SET state = 'hypothesis_ready', model = $2, input_hash = $3, input_prompt = $7, model_output = $8,
          model_call_count = $4, prompt_tokens = $5, completion_tokens = $6,
          completed_at = now(), updated_at = now()
      WHERE id = $1`,
-    [investigationId, model, inputHash, modelCallCount, promptTokens, completionTokens]
+    [investigationId, model, inputHash, modelCallCount, promptTokens, completionTokens, prompt, JSON.stringify(validated)]
   );
 
   await appendIncidentEvent(pool, incidentId, {
@@ -485,33 +518,24 @@ export async function runInvestigateJob(
   );
 }
 
-/** Append a timeline event to the incident */
+/** Append a timeline event to the incident (retries on concurrent sequence conflicts) */
 async function appendIncidentEvent(
   pool: Pool,
   incidentId: string,
-  event: {
-    kind: string;
-    summary: string;
-    metadata?: Record<string, unknown>;
-  }
+  event: { kind: string; summary: string; metadata?: Record<string, unknown>; occurredAt?: string }
 ): Promise<void> {
-  try {
-    // Get next sequence number
-    const seqResult = await pool.query<{ seq: number }>(
-      `SELECT COALESCE(MAX(event_sequence), -1) + 1 AS seq
-       FROM incident_events WHERE incident_id = $1`,
-      [incidentId]
-    );
-    const seq = seqResult.rows[0]?.seq ?? 0;
-
-    await pool.query(
-      `INSERT INTO incident_events
-         (incident_id, event_sequence, kind, occurred_at, captured_at, summary, metadata)
-       VALUES ($1, $2, $3, now(), now(), $4, $5)`,
-      [incidentId, seq, event.kind, event.summary, JSON.stringify(event.metadata ?? {})]
-    );
-  } catch (err) {
-    logger.warn({ err, incidentId }, "Failed to append timeline event");
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await pool.query(
+        `INSERT INTO incident_events (incident_id, event_sequence, kind, occurred_at, captured_at, summary, metadata)
+         SELECT $1, COALESCE(MAX(event_sequence), -1) + 1, $2, COALESCE($3::timestamptz, now()), now(), $4, $5
+         FROM incident_events WHERE incident_id = $1`,
+        [incidentId, event.kind, event.occurredAt ?? null, event.summary, JSON.stringify(event.metadata ?? {})]
+      );
+      return;
+    } catch (err) {
+      if (attempt === 2) logger.warn({ err, incidentId }, "Failed to append timeline event");
+    }
   }
 }
 

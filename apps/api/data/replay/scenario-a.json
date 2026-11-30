@@ -1,119 +1,486 @@
 {
   "slug": "scenario-a",
-  "title": "Client Timeout Regression",
-  "description": "Checkout payment deadline reduced from 800ms to 100ms. Payment service unchanged at ~300ms. Reanimate identifies the client regression via deployment diff evidence.",
-  "recordedAt": "2026-11-27T15:34:20.722Z",
+  "title": "Client timeout regression",
+  "description": "A checkout deploy lowered the payment client timeout from 800 ms to 100 ms while payment kept processing in about 300 ms. Reanimate traced the 504s to the deployed config change, verified a restoration in isolation, and opened a draft PR after explicit approval. Merging and deploying it resolved the alert.",
+  "recordedAt": "2026-11-30T16:10:43.413Z",
   "replayLabel": "Recorded investigation — not live",
   "incident": {
-    "id": "39ecd4f5-2532-421c-97c2-44ca06eeb815",
-    "fingerprint": "scenario-a-with-deploy-1795793613",
+    "id": "aa6a575d-0a39-4007-b631-e8083d66c505",
+    "fingerprint": "86cb53182348b506",
     "alertname": "CheckoutHigh5xx",
     "service": "checkout",
     "environment": "demo",
     "severity": "critical",
-    "status": "firing",
+    "status": "resolved",
     "summary": "Checkout 5xx ratio above 20%",
-    "startsAt": "2026-11-27T15:28:33.000Z",
-    "createdAt": "2026-11-27T15:33:33.928Z"
+    "startsAt": "2026-11-30T15:11:58.587Z",
+    "resolvedAt": "2026-11-30T15:14:58.587Z",
+    "createdAt": "2026-11-30T15:12:08.604Z"
   },
   "timeline": [
     {
-      "id": "82a6151d-ffa9-412f-97c0-b5cba0516517",
-      "kind": "investigation_started",
-      "occurredAt": "2026-11-27T15:33:35.374Z",
-      "capturedAt": "2026-11-27T15:33:35.374Z",
+      "id": "643c3422-f22e-4d6f-b757-96d6bf4cb7ed",
+      "kind": "deployment",
+      "occurredAt": "2026-11-30T14:51:43.162Z",
+      "capturedAt": "2026-11-30T15:12:14.460Z",
+      "eventSequence": "5",
+      "summary": "checkout revision 7aaf88b4 deployed (previous 96d0cba8)"
+    },
+    {
+      "id": "08a251e5-b4a5-446c-98dc-7c075a99aef6",
+      "kind": "deployment",
+      "occurredAt": "2026-11-30T14:52:07.251Z",
+      "capturedAt": "2026-11-30T15:12:14.445Z",
+      "eventSequence": "4",
+      "summary": "checkout revision 993c7b83 deployed (previous 7aaf88b4)"
+    },
+    {
+      "id": "5f2a4481-57cd-40b2-adf6-cba255f29b59",
+      "kind": "deployment",
+      "occurredAt": "2026-11-30T14:55:31.367Z",
+      "capturedAt": "2026-11-30T15:12:14.431Z",
+      "eventSequence": "3",
+      "summary": "checkout revision 655ddad3 deployed (previous 993c7b83)"
+    },
+    {
+      "id": "77d8782a-b925-4137-aab7-80661454cfd6",
+      "kind": "deployment",
+      "occurredAt": "2026-11-30T15:11:14.697Z",
+      "capturedAt": "2026-11-30T15:12:14.418Z",
+      "eventSequence": "2",
+      "summary": "checkout revision 7a90d908 deployed (previous 655ddad3)"
+    },
+    {
+      "id": "6a99014b-9894-475d-941b-afd93e91612d",
+      "kind": "alert_firing",
+      "occurredAt": "2026-11-30T15:11:58.587Z",
+      "capturedAt": "2026-11-30T15:12:08.604Z",
       "eventSequence": "0",
+      "summary": "CheckoutHigh5xx firing: Checkout 5xx ratio above 20%"
+    },
+    {
+      "id": "096d6d8c-51d0-461c-9b01-d258328c1c60",
+      "kind": "investigation_started",
+      "occurredAt": "2026-11-30T15:12:10.607Z",
+      "capturedAt": "2026-11-30T15:12:10.607Z",
+      "eventSequence": "1",
       "summary": "Evidence collection started"
     },
     {
-      "id": "68b71a95-17cf-4691-92fb-30c0bd233373",
+      "id": "f8e90347-861d-4221-a81d-dc9a61e08eb4",
       "kind": "investigation_started",
-      "occurredAt": "2026-11-27T15:33:35.474Z",
-      "capturedAt": "2026-11-27T15:33:35.474Z",
-      "eventSequence": "1",
+      "occurredAt": "2026-11-30T15:12:14.474Z",
+      "capturedAt": "2026-11-30T15:12:14.474Z",
+      "eventSequence": "6",
       "summary": "AI analysis started"
     },
     {
-      "id": "fe480bda-7c2b-46c6-b7d9-a82b484b5f13",
+      "id": "6a3cd339-be12-406b-99c8-41741974374f",
       "kind": "hypothesis_ready",
-      "occurredAt": "2026-11-27T15:33:35.489Z",
-      "capturedAt": "2026-11-27T15:33:35.489Z",
-      "eventSequence": "2",
-      "summary": "Investigation complete: 1 hypothesis(es), top confidence: medium"
+      "occurredAt": "2026-11-30T15:12:50.570Z",
+      "capturedAt": "2026-11-30T15:12:50.570Z",
+      "eventSequence": "7",
+      "summary": "Investigation complete: 1 hypothesis(es), top confidence: high"
+    },
+    {
+      "id": "e117a1d1-303b-40e6-9005-5d193bd01d32",
+      "kind": "patch_proposed",
+      "occurredAt": "2026-11-30T15:12:55.398Z",
+      "capturedAt": "2026-11-30T15:12:55.398Z",
+      "eventSequence": "8",
+      "summary": "Proposed PAYMENT_TIMEOUT_MS 100 → 800 (from previous deployed revision 655ddad3)"
+    },
+    {
+      "id": "0311c43c-2b9b-423d-9ddf-e2159c6063dd",
+      "kind": "verification_complete",
+      "occurredAt": "2026-11-30T15:12:56.855Z",
+      "capturedAt": "2026-11-30T15:12:56.855Z",
+      "eventSequence": "9",
+      "summary": "Verification passed: original failed the oracle, patched passed"
+    },
+    {
+      "id": "16b54eb5-5fc4-4335-a515-74652f1b6ffb",
+      "kind": "pr_created",
+      "occurredAt": "2026-11-30T15:13:15.256Z",
+      "capturedAt": "2026-11-30T15:13:15.256Z",
+      "eventSequence": "10",
+      "summary": "Draft PR #4 opened (closes #3)"
+    },
+    {
+      "id": "bd33377a-c7bc-43e3-86c7-5e9b05c7805c",
+      "kind": "investigation_started",
+      "occurredAt": "2026-11-30T15:14:39.020Z",
+      "capturedAt": "2026-11-30T15:14:39.020Z",
+      "eventSequence": "11",
+      "summary": "Evidence collection started"
+    },
+    {
+      "id": "384ef12a-0187-444e-8174-c04ef7cc1a0a",
+      "kind": "investigation_started",
+      "occurredAt": "2026-11-30T15:14:42.701Z",
+      "capturedAt": "2026-11-30T15:14:42.701Z",
+      "eventSequence": "16",
+      "summary": "AI analysis started"
+    },
+    {
+      "id": "6dfb0d3c-ab4a-4be6-875c-08f1caf5ca8d",
+      "kind": "alert_resolved",
+      "occurredAt": "2026-11-30T15:14:58.587Z",
+      "capturedAt": "2026-11-30T15:15:08.603Z",
+      "eventSequence": "17",
+      "summary": "CheckoutHigh5xx resolved"
     }
   ],
   "evidence": [
     {
-      "id": "6480f75f-e377-424c-9146-4d3fd9174075",
-      "investigationId": "776edf61-06cb-4c05-b470-dafbd804a96c",
+      "id": "fc6b44e8-9aea-4472-88cd-761fefd9c6fa",
+      "investigationId": "c30ceab9-0198-4d65-93d9-efbece9331f6",
+      "kind": "metric",
+      "source": "prometheus",
+      "reference": {
+        "query": "sum(rate(checkout_requests_total{status=~\"5..\"}[1m])) / sum(rate(checkout_requests_total[1m]))",
+        "metricName": "checkout_error_ratio"
+      },
+      "summary": "checkout_error_ratio: first=0.317 min=0.317 max=1 last=1 (4 points)",
+      "redacted": false,
+      "sha256": "47b72d7adc66341a3b8da4886bd5f53b8e3457d6d4c5584c259025dbcefe64fd",
+      "occurredAt": "2026-11-30T15:11:58.587Z",
+      "timeRangeStart": "2026-11-30T14:56:58.587Z",
+      "timeRangeEnd": "2026-11-30T15:16:58.587Z",
+      "collectedAt": "2026-11-30T15:12:10.637Z"
+    },
+    {
+      "id": "9a1ec791-dd92-48a7-91b3-c6503d829dc2",
+      "investigationId": "c30ceab9-0198-4d65-93d9-efbece9331f6",
+      "kind": "metric",
+      "source": "prometheus",
+      "reference": {
+        "query": "sum by (status) (rate(checkout_requests_total[1m]))",
+        "metricName": "checkout_request_rate"
+      },
+      "summary": "checkout_request_rate: {status=200} first=2.07 min=0 max=2.07 last=0 (4 points); {status=504} first=0.961 min=0.961 max=3.6 last=1.1 (4 points)",
+      "redacted": false,
+      "sha256": "53c7ad861f603ad85dd9d3ab32f75397b0117dc6dc4ed474538de2d82be9b034",
+      "occurredAt": "2026-11-30T15:11:58.587Z",
+      "timeRangeStart": "2026-11-30T14:56:58.587Z",
+      "timeRangeEnd": "2026-11-30T15:16:58.587Z",
+      "collectedAt": "2026-11-30T15:12:10.642Z"
+    },
+    {
+      "id": "17d16233-4441-4f90-ac34-f782b7d2e752",
+      "investigationId": "c30ceab9-0198-4d65-93d9-efbece9331f6",
+      "kind": "metric",
+      "source": "prometheus",
+      "reference": {
+        "query": "histogram_quantile(0.95, sum by (le) (rate(checkout_duration_seconds_bucket[2m])))",
+        "metricName": "checkout_p95_duration_seconds"
+      },
+      "summary": "checkout_p95_duration_seconds: first=0.384 min=0.147 max=0.395 last=0.147 (8 points)",
+      "redacted": false,
+      "sha256": "b1c1f07c8387ef3ac9cd5902e2d6dc4f5cf3a417b03ff660a25473633f8b95b7",
+      "occurredAt": "2026-11-30T15:11:58.587Z",
+      "timeRangeStart": "2026-11-30T14:56:58.587Z",
+      "timeRangeEnd": "2026-11-30T15:16:58.587Z",
+      "collectedAt": "2026-11-30T15:12:10.651Z"
+    },
+    {
+      "id": "8946259f-f750-411d-b108-09c36ff223eb",
+      "investigationId": "c30ceab9-0198-4d65-93d9-efbece9331f6",
       "kind": "metric",
       "source": "prometheus",
       "reference": {
         "query": "histogram_quantile(0.95, sum by (le) (rate(payment_processing_duration_seconds_bucket[2m])))",
-        "metricName": "payment_p95_processing"
+        "metricName": "payment_server_p95_processing_seconds"
       },
-      "summary": "payment_p95_processing: 1 series, 16 data points",
+      "summary": "payment_server_p95_processing_seconds: first=0.346 min=0.346 max=0.347 last=0.347 (9 points)",
       "redacted": false,
-      "sha256": "f91c4bab6a7c61b7e669557f70a9dd90e34b401d462f7c1e92572aec9a58b5a4",
-      "occurredAt": "2026-11-27T15:28:33.000Z",
-      "timeRangeStart": "2026-11-27T15:13:33.000Z",
-      "timeRangeEnd": "2026-11-27T15:33:33.000Z",
-      "collectedAt": "2026-11-27T15:33:35.425Z"
+      "sha256": "1b0689fc8958750e26278e8f4b9d1b2cdf8da7fd097a3d04b5df7a1cebfd75f9",
+      "occurredAt": "2026-11-30T15:11:58.587Z",
+      "timeRangeStart": "2026-11-30T14:56:58.587Z",
+      "timeRangeEnd": "2026-11-30T15:16:58.587Z",
+      "collectedAt": "2026-11-30T15:12:10.659Z"
     },
     {
-      "id": "6a62afbf-ea67-4798-ae6b-5cfd695d16ac",
-      "investigationId": "776edf61-06cb-4c05-b470-dafbd804a96c",
+      "id": "c204c1bb-a535-496c-873c-b4fd80916040",
+      "investigationId": "c30ceab9-0198-4d65-93d9-efbece9331f6",
       "kind": "metric",
       "source": "prometheus",
       "reference": {
         "query": "rate(checkout_payment_deadline_exceeded_total[1m])",
-        "metricName": "checkout_deadline_exceeded_rate"
+        "metricName": "checkout_payment_deadline_exceeded_rate"
       },
-      "summary": "checkout_deadline_exceeded_rate: 1 series, 16 data points",
+      "summary": "checkout_payment_deadline_exceeded_rate: first=0 min=0 max=3.6 last=1.1 (30 points)",
       "redacted": false,
-      "sha256": "24fc0a2e94264b683d581640c3f8a0df0edbbac0eb8b895e26a14b5f3b4229b2",
-      "occurredAt": "2026-11-27T15:28:33.000Z",
-      "timeRangeStart": "2026-11-27T15:13:33.000Z",
-      "timeRangeEnd": "2026-11-27T15:33:33.000Z",
-      "collectedAt": "2026-11-27T15:33:35.432Z"
+      "sha256": "d82459dcc75922b751d8588249e87a4d04906c223b13b6e65a9de8b9dcbdfeda",
+      "occurredAt": "2026-11-30T15:11:58.587Z",
+      "timeRangeStart": "2026-11-30T14:56:58.587Z",
+      "timeRangeEnd": "2026-11-30T15:16:58.587Z",
+      "collectedAt": "2026-11-30T15:12:10.662Z"
     },
     {
-      "id": "ace3bf51-29d3-415a-b49c-c978b00968cb",
-      "investigationId": "776edf61-06cb-4c05-b470-dafbd804a96c",
+      "id": "d43f096e-e1f7-4d00-934c-a02a1fb2e74f",
+      "investigationId": "c30ceab9-0198-4d65-93d9-efbece9331f6",
+      "kind": "log",
+      "source": "loki",
+      "reference": {
+        "query": "{service=\"checkout\",environment=\"demo\"}",
+        "service": "checkout"
+      },
+      "summary": "281 log lines from checkout: 115x \"checkout failed [status=504 error=This operation was aborted deadline_ms=100 payment_call_ms=102]\"; 107x \"checkout failed [status=504 error=This operation was aborted deadline_ms=100 payment_call_ms=101]\"; 30x \"checkout failed [status=504 error=This operation was aborted deadline_ms=100 payment_call_ms=103]\"; 17x \"checkout failed [status=504 error=This operation was aborted deadline_ms=100 payment_call_ms=100]\"",
+      "redacted": false,
+      "sha256": "5806dcd0e8b0b6ce8bcaf797501d8a58709ff2b9b795cc89ecaa1814ec1521f9",
+      "occurredAt": "2026-11-30T15:11:58.587Z",
+      "timeRangeStart": "2026-11-30T15:01:58.587Z",
+      "timeRangeEnd": "2026-11-30T15:16:58.587Z",
+      "collectedAt": "2026-11-30T15:12:10.696Z"
+    },
+    {
+      "id": "19f0d2f2-e553-40a5-b153-423ef037822e",
+      "investigationId": "c30ceab9-0198-4d65-93d9-efbece9331f6",
+      "kind": "log",
+      "source": "loki",
+      "reference": {
+        "query": "{service=\"payment\",environment=\"demo\"}",
+        "service": "payment"
+      },
+      "summary": "400 log lines from payment: 275x \"payment completed after caller disconnected [processing_ms=300]\"; 123x \"payment processed [processing_ms=300 approved=true]\"; 1x \"latency updated [latency_ms=300]\"; 1x \"Payment service started [latency_ms=300]\"",
+      "redacted": false,
+      "sha256": "10ae2c334f4dafdf6bb0ad4b34fae766580f8ad9d6a5702433a170a091fd1a40",
+      "occurredAt": "2026-11-30T15:11:58.587Z",
+      "timeRangeStart": "2026-11-30T15:01:58.587Z",
+      "timeRangeEnd": "2026-11-30T15:16:58.587Z",
+      "collectedAt": "2026-11-30T15:12:10.705Z"
+    },
+    {
+      "id": "6ae221af-16ae-4d65-a8f3-c496d3787cd6",
+      "investigationId": "c30ceab9-0198-4d65-93d9-efbece9331f6",
+      "kind": "trace",
+      "source": "tempo",
+      "reference": {
+        "service": "checkout",
+        "traceId": "18bf302d505ca91c94e4a7b8cbdd621e"
+      },
+      "summary": "Trace 18bf302d505c: 2 spans, 2 errors: payment \"POST /process\" 299ms error (payment.processing_ms=300 payment.caller_disconnected=true); checkout \"POST /checkout\" 100ms error (payment.timeout_ms=100 payment.call_ms=100)",
+      "redacted": false,
+      "sha256": "3ca2936336ab549e05797347e518d6dbf2dc72e818cf57e4294f7c87dc87a1f7",
+      "occurredAt": "2026-11-30T15:11:58.587Z",
+      "collectedAt": "2026-11-30T15:12:10.777Z"
+    },
+    {
+      "id": "c24b416b-bc19-4a34-bd50-8d264bfd240e",
+      "investigationId": "c30ceab9-0198-4d65-93d9-efbece9331f6",
+      "kind": "trace",
+      "source": "tempo",
+      "reference": {
+        "service": "checkout",
+        "traceId": "b10889fede41733f5cbb026ceb007ad"
+      },
+      "summary": "Trace b10889fede41: 2 spans, 2 errors: payment \"POST /process\" 301ms error (payment.processing_ms=300 payment.caller_disconnected=true); checkout \"POST /checkout\" 101ms error (payment.timeout_ms=100 payment.call_ms=101)",
+      "redacted": false,
+      "sha256": "7f8693b028461db10a6cf8726d29441599fa4aa0abc8853c5dc61146abb5f0dc",
+      "occurredAt": "2026-11-30T15:11:58.587Z",
+      "collectedAt": "2026-11-30T15:12:10.783Z"
+    },
+    {
+      "id": "eb1ae93e-f994-4929-a840-02d450a2f68a",
+      "investigationId": "c30ceab9-0198-4d65-93d9-efbece9331f6",
+      "kind": "trace",
+      "source": "tempo",
+      "reference": {
+        "service": "checkout",
+        "traceId": "4540c0d25c4a6efc1696bc1a2426a8d"
+      },
+      "summary": "Trace 4540c0d25c4a: 2 spans, 2 errors: payment \"POST /process\" 301ms error (payment.processing_ms=300 payment.caller_disconnected=true); checkout \"POST /checkout\" 101ms error (payment.timeout_ms=100 payment.call_ms=101)",
+      "redacted": false,
+      "sha256": "7137406ac47fce43014127fdf329aee93656c41deab2edc0b48d8fdd14499daf",
+      "occurredAt": "2026-11-30T15:11:58.587Z",
+      "collectedAt": "2026-11-30T15:12:10.787Z"
+    },
+    {
+      "id": "fdbafc2a-3c8b-4852-a10f-9b99d2262c89",
+      "investigationId": "c30ceab9-0198-4d65-93d9-efbece9331f6",
+      "kind": "trace",
+      "source": "tempo",
+      "reference": {
+        "service": "checkout",
+        "traceId": "24966d75069c41eafe8b11b93a226984"
+      },
+      "summary": "Trace 24966d75069c: 2 spans, 2 errors: payment \"POST /process\" 302ms error (payment.processing_ms=300 payment.caller_disconnected=true); checkout \"POST /checkout\" 102ms error (payment.timeout_ms=100 payment.call_ms=101)",
+      "redacted": false,
+      "sha256": "db1a7660fcc9e5c3b4d3c120b86dacc081463666efd344a4d4996886e4ed5ab2",
+      "occurredAt": "2026-11-30T15:11:58.587Z",
+      "collectedAt": "2026-11-30T15:12:10.791Z"
+    },
+    {
+      "id": "e1537dd8-b821-4303-8b9e-a50b261372ba",
+      "investigationId": "c30ceab9-0198-4d65-93d9-efbece9331f6",
+      "kind": "trace",
+      "source": "tempo",
+      "reference": {
+        "service": "checkout",
+        "traceId": "1c4c784f8797d4adb0486057d3ec19c8"
+      },
+      "summary": "Trace 1c4c784f8797: 2 spans, 2 errors: payment \"POST /process\" 300ms error (payment.processing_ms=300 payment.caller_disconnected=true); checkout \"POST /checkout\" 101ms error (payment.timeout_ms=100 payment.call_ms=101)",
+      "redacted": false,
+      "sha256": "cf399cb41813496c2abc0fb5be5d4110c101c151f49ea4c4b3a8ac9a83b4a493",
+      "occurredAt": "2026-11-30T15:11:58.587Z",
+      "collectedAt": "2026-11-30T15:12:10.795Z"
+    },
+    {
+      "id": "69586c78-46fc-41a7-8f0c-5e3da7629982",
+      "investigationId": "c30ceab9-0198-4d65-93d9-efbece9331f6",
       "kind": "deployment",
       "source": "deployment_record",
       "reference": {
-        "sha": "abc1234regression100ms",
+        "sha": "7a90d908794283f73dce8c1d51339d1a3010250d",
         "service": "checkout"
       },
-      "summary": "Deployment: checkout at 2026-11-27T15:25:14.914Z, SHA abc1234r (score: 0.41)",
+      "summary": "Deployment: checkout at 2026-11-30T15:11:14.697Z, SHA 7a90d908 (score: 0.84)",
       "redacted": false,
-      "sha256": "83fe4d3f396a3007c7bcf87531a1498da8718498808bf16ac062dd25e573d6e1",
-      "occurredAt": "2026-11-27T15:25:14.914Z",
-      "collectedAt": "2026-11-27T15:33:35.464Z"
+      "sha256": "8299e904220e04021e5b5c7b3b6d019058e990348c245ae7bd6c3ea997564ff0",
+      "occurredAt": "2026-11-30T15:11:14.697Z",
+      "collectedAt": "2026-11-30T15:12:14.408Z"
+    },
+    {
+      "id": "009ef52c-d2f6-49bc-abcc-00e34a3928bc",
+      "investigationId": "c30ceab9-0198-4d65-93d9-efbece9331f6",
+      "kind": "deployment",
+      "source": "deployment_record",
+      "reference": {
+        "sha": "655ddad3c96bfef01556bda68eba44d9081da6d3",
+        "service": "checkout"
+      },
+      "summary": "Deployment: checkout at 2026-11-30T14:55:31.367Z, SHA 655ddad3 (score: 0.63)",
+      "redacted": false,
+      "sha256": "566795be7a177eda3099a7886bbc7218662457bf608cfc454e96da3cff12ed28",
+      "occurredAt": "2026-11-30T14:55:31.367Z",
+      "collectedAt": "2026-11-30T15:12:14.426Z"
+    },
+    {
+      "id": "1cfc5468-9bd7-4832-be89-a78e88916637",
+      "investigationId": "c30ceab9-0198-4d65-93d9-efbece9331f6",
+      "kind": "deployment",
+      "source": "deployment_record",
+      "reference": {
+        "sha": "993c7b83aafe169f10c5a3d36ca2b3234cd21398",
+        "service": "checkout"
+      },
+      "summary": "Deployment: checkout at 2026-11-30T14:52:07.251Z, SHA 993c7b83 (score: 0.59)",
+      "redacted": false,
+      "sha256": "3f1fb5ead0eecb82f6268e6271549bc0f5a1e3ecb7e9831ac7c5bceabaacf743",
+      "occurredAt": "2026-11-30T14:52:07.251Z",
+      "collectedAt": "2026-11-30T15:12:14.438Z"
+    },
+    {
+      "id": "e63aadc0-61c8-4850-a687-9a1b70c4d4ae",
+      "investigationId": "c30ceab9-0198-4d65-93d9-efbece9331f6",
+      "kind": "deployment",
+      "source": "deployment_record",
+      "reference": {
+        "sha": "7aaf88b4d137d7f84c1f9566facbc84722a74a21",
+        "service": "checkout"
+      },
+      "summary": "Deployment: checkout at 2026-11-30T14:51:43.162Z, SHA 7aaf88b4 (score: 0.58)",
+      "redacted": false,
+      "sha256": "29096e147cb590e4417a3beba68ac8699d7ef2b377f96cdd56237876c8108ae0",
+      "occurredAt": "2026-11-30T14:51:43.162Z",
+      "collectedAt": "2026-11-30T15:12:14.451Z"
     }
   ],
   "hypotheses": [
     {
-      "id": "e7e11eb8-3240-4101-a861-eb2fe2fa23b6",
-      "investigationId": "776edf61-06cb-4c05-b470-dafbd804a96c",
+      "id": "41dd1d5b-8b37-46dd-959a-15753fc3eb78",
+      "investigationId": "c30ceab9-0198-4d65-93d9-efbece9331f6",
       "rank": 0,
-      "summary": "Downstream dependency degradation: payment service latency increased beyond checkout deadline",
-      "confidence": "medium",
+      "summary": "Checkout’s payment timeout was reduced from 800 ms to 100 ms, so checkout aborts payment calls before the payment service’s roughly 300 ms processing completes, producing 504s. The change was deployed shortly before the alert; checkout logs show deadline_ms=100 and payment_call_ms=100–103, while payment logs and traces show processing at 300–302 ms and caller disconnects.",
+      "confidence": "high",
       "supportingEvidenceIds": [
-        "6480f75f-e377-424c-9146-4d3fd9174075",
-        "6a62afbf-ea67-4798-ae6b-5cfd695d16ac",
-        "ace3bf51-29d3-415a-b49c-c978b00968cb"
+        "69586c78-46fc-41a7-8f0c-5e3da7629982",
+        "d43f096e-e1f7-4d00-934c-a02a1fb2e74f",
+        "19f0d2f2-e553-40a5-b153-423ef037822e",
+        "6ae221af-16ae-4d65-a8f3-c496d3787cd6",
+        "c24b416b-bc19-4a34-bd50-8d264bfd240e",
+        "eb1ae93e-f994-4929-a840-02d450a2f68a",
+        "fdbafc2a-3c8b-4852-a10f-9b99d2262c89",
+        "e1537dd8-b821-4303-8b9e-a50b261372ba",
+        "8946259f-f750-411d-b108-09c36ff223eb",
+        "fc6b44e8-9aea-4472-88cd-761fefd9c6fa",
+        "9a1ec791-dd92-48a7-91b3-c6503d829dc2"
       ],
       "contradictingEvidenceIds": [],
       "alternatives": [
-        "Intermittent infrastructure issue"
+        "A payment-service latency regression could also cause timeouts, but the available payment processing measurements are steady at about 300 ms, consistent with the 100 ms checkout timeout being too short rather than a newly increased downstream latency."
       ],
       "validationPlan": [
-        "Review recent deployments",
-        "Compare client vs server latency"
+        "Restore the checkout payment timeout to 800 ms or otherwise set it above measured payment processing latency, then verify checkout 504s and deadline-exceeded rate fall.",
+        "Compare checkout 5xx and payment deadline-exceeded rates before and after the timeout change; confirm payment processing latency remains near 300 ms."
       ],
-      "createdAt": "2026-11-27T15:33:35.478Z"
+      "createdAt": "2026-11-30T15:12:50.551Z"
     }
-  ]
+  ],
+  "verification": {
+    "status": "passed",
+    "originalResult": {
+      "output": "PASS: timeout is an integer\n\nFAIL: timeout 100ms exceeds 2x baseline payment latency (600ms)",
+      "passed": false,
+      "exitCode": 1,
+      "durationMs": 56
+    },
+    "patchedResult": {
+      "output": "PASS: timeout is an integer\nPASS: timeout 800ms exceeds 2x baseline payment latency (600ms)\nPASS: timeout within sane upper bound\nAll regression tests passed.\n",
+      "passed": true,
+      "exitCode": 0,
+      "durationMs": 43
+    },
+    "policyChecks": [
+      {
+        "rule": "allowlisted-file-path",
+        "detail": "src/config/checkout.ts is on the allowlist",
+        "passed": true
+      },
+      {
+        "rule": "diff-touches-only-allowlisted-file",
+        "detail": "diff changes exactly src/config/checkout.ts",
+        "passed": true
+      },
+      {
+        "rule": "allowlisted-config-key",
+        "detail": "PAYMENT_TIMEOUT_MS is an allowlisted key",
+        "passed": true
+      },
+      {
+        "rule": "proposed-value-is-valid-timeout",
+        "detail": "800 ms is a positive integer ≤ 30000",
+        "passed": true
+      },
+      {
+        "rule": "proposal-is-restoration",
+        "detail": "100 ms → 800 ms (increase)",
+        "passed": true
+      },
+      {
+        "rule": "proposed-value-equals-observed-baseline",
+        "detail": "800 ms is the value at the previous deployed revision",
+        "passed": true
+      },
+      {
+        "rule": "evidence-supported",
+        "detail": "11 supporting evidence IDs",
+        "passed": true
+      }
+    ],
+    "startedAt": {},
+    "completedAt": {}
+  },
+  "proposal": {
+    "repo": "chandrakantdubey/reanimate-shop-workload",
+    "baseSha": "7a90d908794283f73dce8c1d51339d1a3010250d",
+    "diffHash": "f99f3990d18ced2d218923721b4c046f21a114808194a6a588ab29036b9ffdbf",
+    "policyVersion": "v1",
+    "state": "pr_opened",
+    "diff": "diff --git a/src/config/checkout.ts b/src/config/checkout.ts\n--- a/src/config/checkout.ts\n+++ b/src/config/checkout.ts\n@@ -1,3 +1,3 @@\n // Checkout service client settings\n-const PAYMENT_TIMEOUT_MS = 100;\n+const PAYMENT_TIMEOUT_MS = 800;\n export default { PAYMENT_TIMEOUT_MS };\n",
+    "approvedAt": "2026-11-30T15:12:56.893Z"
+  },
+  "prUrl": "https://github.com/chandrakantdubey/reanimate-shop-workload/pull/4",
+  "prNumber": 4
 }

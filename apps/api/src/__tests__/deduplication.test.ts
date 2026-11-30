@@ -8,6 +8,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { buildServer } from "../server.js";
 import type { FastifyInstance } from "fastify";
+import type { Pool } from "@reanimate/core";
 
 process.env["DATABASE_URL"] =
   process.env["TEST_DATABASE_URL"] ??
@@ -87,6 +88,32 @@ describe("Alert deduplication — integration", () => {
     // All 10 deliveries must reference the SAME incident ID
     const uniqueIds = new Set(incidentIds.filter(Boolean));
     expect(uniqueIds.size).toBe(1);
+  });
+
+  it("a repeated delivery after the investigation started does not queue another investigation", async () => {
+    // Regression: Alertmanager repeats firing alerts every repeat_interval. Ingest used to
+    // compute "next attempt" from existing investigations and queued a duplicate.
+    const fp = `dedup-repeat-${Date.now()}`;
+    const payload = makeAlert(fp);
+    const headers = {
+      "Content-Type": "application/json",
+      Authorization: "Bearer test-alertmanager-secret-01234567",
+    };
+    const first = await app.inject({ method: "POST", url: "/internal/alerts", headers, body: payload });
+    const incidentId = (JSON.parse(first.body) as { results: Array<{ incidentId: string }> }).results[0]!.incidentId;
+
+    const pool = (app as unknown as { db: Pool }).db;
+    await pool.query("INSERT INTO investigations (incident_id, state, attempt) VALUES ($1, 'analyzing', 0)", [incidentId]);
+
+    const repeat = await app.inject({ method: "POST", url: "/internal/alerts", headers, body: payload });
+    expect(repeat.statusCode).toBe(202);
+    expect((JSON.parse(repeat.body) as { results: Array<{ newJob: boolean }> }).results[0]!.newJob).toBe(false);
+
+    const jobs = await pool.query(
+      "SELECT count(*)::int AS n FROM outbox WHERE event_type = 'investigation.enqueue' AND entity_id = $1",
+      [incidentId]
+    );
+    expect(jobs.rows[0].n).toBe(1);
   });
 
   it("resolved alert does not create a new incident", async () => {

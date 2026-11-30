@@ -24,7 +24,12 @@ let PAYMENT_TIMEOUT_MS = Number(process.env["PAYMENT_TIMEOUT_MS"] ?? 800);
 const OTEL_ENDPOINT =
   process.env["OTEL_EXPORTER_OTLP_ENDPOINT"] ?? "http://localhost:4318";
 
-const logger = pino({ name: "checkout" });
+import { lokiStream } from "./loki.js";
+
+const logger = pino(
+  { name: "checkout", base: { service: "checkout", environment: "demo" } },
+  pino.multistream([{ stream: process.stdout }, { stream: lokiStream("checkout", "demo") }])
+);
 
 // ─── Telemetry setup ───────────────────────────────────────────────────────────
 
@@ -62,7 +67,7 @@ const checkoutDuration = new client.Histogram({
   name: "checkout_duration_seconds",
   help: "Checkout request duration in seconds",
   labelNames: ["status"] as const,
-  buckets: [0.05, 0.1, 0.2, 0.4, 0.6, 0.8, 1.0, 2.0, 5.0],
+  buckets: [0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.6, 0.8, 1.0, 1.5, 2.0, 5.0],
   registers: [register],
 });
 
@@ -129,12 +134,6 @@ async function handleCheckout(
     "POST /checkout",
     { attributes: { "order.id": orderId, "http.method": "POST" } },
     async (span) => {
-      // Extract trace context from incoming request
-      const carrier: Record<string, string> = {};
-      for (const [k, v] of Object.entries(req.headers)) {
-        if (typeof v === "string") carrier[k] = v;
-      }
-      const parentCtx = propagation.extract(context.active(), carrier);
 
       // Read body
       const body = await readBody(req);
@@ -157,7 +156,7 @@ async function handleCheckout(
       // Call payment service with a real client deadline
       const paymentStart = Date.now();
       try {
-        const paymentResult = await callPayment(orderId, amount, parentCtx);
+        const paymentResult = await callPayment(orderId, amount, trace.setSpan(context.active(), span));
 
         if (paymentResult.ok) {
           const durationSec = (Date.now() - start) / 1000;
@@ -230,7 +229,7 @@ async function handleCheckout(
 async function callPayment(
   orderId: string,
   amount: number,
-  parentCtx: import("@opentelemetry/api").Context
+  callerCtx: import("@opentelemetry/api").Context
 ): Promise<{ ok: true; data: unknown } | { ok: false; error?: string }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), PAYMENT_TIMEOUT_MS);
@@ -239,7 +238,7 @@ async function callPayment(
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
-  propagation.inject(parentCtx, headers);
+  propagation.inject(callerCtx, headers);
 
   try {
     const res = await fetch(PAYMENT_URL, {

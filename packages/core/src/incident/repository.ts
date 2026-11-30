@@ -1,5 +1,5 @@
 import type { Pool } from "../db/index.js";
-import type { AlertItem, AlertEpisodeKey } from "@reanimate/contracts";
+import type { AlertItem } from "@reanimate/contracts";
 import {
   incidentEpisodeKey,
   alertDeliveryKey,
@@ -89,29 +89,36 @@ export async function ingestAlert(
       [incidentId, deliveryKey, alert.status, JSON.stringify(alert)]
     );
 
-    // Schedule investigation if this is a firing alert and not already queued
+    // Timeline: one event per distinct delivery (the incident row lock serializes this)
+    if ((eventResult.rowCount ?? 0) > 0) {
+      const firing = alert.status === "firing";
+      await client.query(
+        `INSERT INTO incident_events (incident_id, event_sequence, kind, occurred_at, summary, metadata)
+         SELECT $1, COALESCE(MAX(event_sequence), -1) + 1, $2, $3, $4, $5
+         FROM incident_events WHERE incident_id = $1`,
+        [
+          incidentId,
+          firing ? "alert_firing" : "alert_resolved",
+          firing ? alert.startsAt : (alert.endsAt ?? new Date().toISOString()),
+          firing
+            ? `${alertname} firing: ${alert.annotations?.["summary"] ?? ""}`.trim()
+            : `${alertname} resolved`,
+          JSON.stringify({ fingerprint: alert.fingerprint }),
+        ]
+      );
+    }
+
+    // Alert-driven investigation: exactly once per incident (fixed job key).
+    // Alertmanager repeats a firing alert every repeat_interval; repeats must not
+    // start new investigations. Re-runs are an explicit API action.
     let newOutboxJob = false;
     if (alert.status === "firing") {
-      // Find latest investigation attempt number
-      const invResult = await client.query<{ attempt: number }>(
-        `SELECT COALESCE(MAX(attempt), -1) AS attempt
-         FROM investigations WHERE incident_id = $1`,
-        [incidentId]
-      );
-      const nextAttempt = (invResult.rows[0]?.attempt ?? -1) + 1;
-      const jobKey = investigationJobKey(incidentId, nextAttempt);
-
       const outboxResult = await client.query(
         `INSERT INTO outbox (event_type, entity_id, payload, job_key)
          VALUES ('investigation.enqueue', $1, $2, $3)
          ON CONFLICT (job_key) DO NOTHING`,
-        [
-          incidentId,
-          JSON.stringify({ incidentId, attempt: nextAttempt }),
-          jobKey,
-        ]
+        [incidentId, JSON.stringify({ incidentId, attempt: 0 }), investigationJobKey(incidentId, 0)]
       );
-
       newOutboxJob = (outboxResult.rowCount ?? 0) > 0;
     }
 

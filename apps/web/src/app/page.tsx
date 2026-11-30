@@ -18,7 +18,7 @@ export default function HomePage() {
         <div className="flex items-center gap-2.5">
           <span
             className="w-7 h-7 rounded flex items-center justify-center text-white font-bold text-xs"
-            style={{ background: "var(--color-ai)" }}
+            style={{ background: "var(--color-ai-solid)" }}
           >
             R
           </span>
@@ -94,7 +94,7 @@ export default function HomePage() {
           <Link
             href="/replay"
             className="px-5 py-2.5 rounded font-medium text-sm text-white transition-colors"
-            style={{ background: "var(--color-ai)" }}
+            style={{ background: "var(--color-ai-solid)" }}
           >
             Explore recorded investigations
           </Link>

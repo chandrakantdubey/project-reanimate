@@ -1,5 +1,3 @@
-"use client";
-
 type StatusColor = "firing" | "warning" | "healthy" | "ai" | "info" | "muted";
 
 const colorMap: Record<StatusColor, { bg: string; border: string; text: string; dot: string }> = {

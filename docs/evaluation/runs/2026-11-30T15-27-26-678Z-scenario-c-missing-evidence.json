@@ -1,0 +1,48 @@
+{
+  "scenario": "b",
+  "startedAt": "2026-11-30T15:27:26.678Z",
+  "steps": [
+    {
+      "at": "2026-11-30T15:27:26.787Z",
+      "name": "lab run started",
+      "runId": "df661e19-e8ee-4492-b539-9c47bdaf67d9"
+    },
+    {
+      "at": "2026-11-30T15:28:47.199Z",
+      "name": "incident detected",
+      "incidentId": "9388a9cc-2092-417a-9741-99164258fee5",
+      "secondsSinceStart": 80,
+      "traffic": {
+        "sent": 374,
+        "ok": 99,
+        "failed": 271
+      }
+    },
+    {
+      "at": "2026-11-30T15:28:47.217Z",
+      "name": "investigation complete",
+      "investigationId": "545fd5c9-c10e-4cc7-a367-f7716d859d36",
+      "state": "insufficient_evidence",
+      "model": null,
+      "modelCalls": 0,
+      "tokens": 0,
+      "evidence": 10
+    },
+    {
+      "at": "2026-11-30T15:28:47.224Z",
+      "name": "error",
+      "message": "POST /v1/investigations/545fd5c9-c10e-4cc7-a367-f7716d859d36/proposals → 409 {\"type\":\"https://reanimate.dev/errors/conflict\",\"title\":\"Conflict\",\"status\":409,\"detail\":\"Investigation is insufficient_evidence; remediation requires hypothesis_ready\",\"traceId\":\"req-74\"}"
+    },
+    {
+      "at": "2026-11-30T15:28:53.281Z",
+      "name": "lab reset to baseline"
+    },
+    {
+      "at": "2026-11-30T15:30:23.449Z",
+      "name": "incident resolved by Alertmanager"
+    }
+  ],
+  "incidentId": "9388a9cc-2092-417a-9741-99164258fee5",
+  "investigationId": "545fd5c9-c10e-4cc7-a367-f7716d859d36",
+  "finishedAt": "2026-11-30T15:30:23.450Z"
+}

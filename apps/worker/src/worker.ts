@@ -4,7 +4,7 @@ import { runMigrations, getPool, checkConnection, loadEnv } from "@reanimate/cor
 import { loadWorkerConfig } from "./config.js";
 import { runInvestigateJob, type InvestigateJobData } from "./jobs/investigate.js";
 import { dispatchPendingOutbox } from "./dispatcher.js";
-import { runLabJob, type LabJobData } from "./jobs/lab.js";
+import { runLabJob, reconcileLabRuns, type LabJobData } from "./jobs/lab.js";
 import { runPrJob, type PrJobData } from "./jobs/pr.js";
 import {
   runRemediationJob,
@@ -74,7 +74,7 @@ const labWorker = new BullWorker<LabJobData>(
     logger.info({ jobId: job.id, action }, "Processing lab job");
     await runLabJob({ ...job.data, action }, pool, config);
   },
-  { connection, concurrency: 1 }
+  { connection, concurrency: 1, lockDuration: 120_000 }
 );
 
 const prWorker = new BullWorker<PrJobData>(
@@ -120,7 +120,11 @@ async function dispatcherLoop() {
     remediation: remediationQueue,
   };
 
+  let tick = 0;
   for (;;) {
+    if (tick++ % 3 === 0) {
+      await reconcileLabRuns(pool, config).catch((err) => logger.error({ err }, "Lab reconciler error"));
+    }
     try {
       const dispatched = await dispatchPendingOutbox(queues, config);
       if (dispatched > 0) logger.info({ dispatched }, "Outbox jobs dispatched");

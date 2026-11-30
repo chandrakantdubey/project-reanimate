@@ -11,7 +11,7 @@
     "capture:replay": "node dist/replay/cli.js",
     "llm:check": "node dist/llm/check.js",
     "test:unit": "vitest run --config vitest.config.ts --passWithNoTests",
-    "lint": "eslint src --ext .ts",
+    "lint": "eslint src",
     "clean": "rm -rf dist"
   },
   "dependencies": {

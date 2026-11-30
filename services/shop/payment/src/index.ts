@@ -2,7 +2,7 @@ import { createServer } from "http";
 import { randomUUID } from "crypto";
 import pino from "pino";
 import client from "prom-client";
-import { SpanStatusCode, trace } from "@opentelemetry/api";
+import { context, propagation, SpanStatusCode, trace } from "@opentelemetry/api";
 import { NodeSDK } from "@opentelemetry/sdk-node";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
@@ -16,7 +16,12 @@ const PAYMENT_LATENCY_MS = Number(process.env["PAYMENT_LATENCY_MS"] ?? 300);
 const OTEL_ENDPOINT =
   process.env["OTEL_EXPORTER_OTLP_ENDPOINT"] ?? "http://localhost:4318";
 
-const logger = pino({ name: "payment" });
+import { lokiStream } from "./loki.js";
+
+const logger = pino(
+  { name: "payment", base: { service: "payment", environment: "demo" } },
+  pino.multistream([{ stream: process.stdout }, { stream: lokiStream("payment", "demo") }])
+);
 
 // ─── Telemetry setup ───────────────────────────────────────────────────────────
 
@@ -51,7 +56,7 @@ const paymentDuration = new client.Histogram({
   name: "payment_processing_duration_seconds",
   help: "Payment processing duration (server-side, measured even when caller times out)",
   labelNames: ["status"] as const,
-  buckets: [0.05, 0.1, 0.2, 0.3, 0.5, 0.8, 1.0, 1.5, 2.0, 5.0],
+  buckets: [0.05, 0.1, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.8, 1.0, 1.5, 2.0, 3.0, 5.0],
   registers: [register],
 });
 
@@ -111,80 +116,69 @@ async function handleProcess(
   const start = Date.now();
   const paymentId = randomUUID();
 
+  // Join the caller's trace (W3C traceparent from checkout)
+  const carrier: Record<string, string> = {};
+  for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") carrier[k] = v;
+  const parentCtx = propagation.extract(context.active(), carrier);
+
+  let callerGone = false;
+  res.on("close", () => {
+    if (!res.writableEnded) callerGone = true;
+  });
+
   return tracer.startActiveSpan(
     "POST /process",
     { attributes: { "payment.id": paymentId } },
+    parentCtx,
     async (span) => {
-      const body = await readBody(req);
-      let orderId: string;
-      let amount: number;
       try {
-        const parsed = JSON.parse(body || "{}") as Record<string, unknown>;
-        orderId = String(parsed["order_id"] ?? "unknown");
-        amount = Number(parsed["amount"] ?? 0);
-      } catch {
-        span.setStatus({ code: SpanStatusCode.ERROR });
-        paymentRequests.inc({ status: "400" });
-        res.writeHead(400);
-        res.end(JSON.stringify({ error: "invalid_request" }));
-        span.end();
-        return;
-      }
+        let orderId = "unknown";
+        let amount = 0;
+        try {
+          const parsed = JSON.parse((await readBody(req)) || "{}") as Record<string, unknown>;
+          orderId = String(parsed["order_id"] ?? "unknown");
+          amount = Number(parsed["amount"] ?? 0);
+        } catch {
+          span.setStatus({ code: SpanStatusCode.ERROR, message: "invalid request" });
+          paymentRequests.inc({ status: "400" });
+          res.writeHead(400, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "invalid_request" }));
+          return;
+        }
 
-      const latencyMs = currentLatencyMs;
-      const controller = new AbortController();
-      req.on("close", () => controller.abort());
-
-      try {
-        await sleep(latencyMs, controller.signal);
+        // Synthetic processing always runs to completion, so server-side latency
+        // is measured even when the caller has already given up.
+        const latencyMs = currentLatencyMs;
+        await sleep(latencyMs);
         const durationSec = (Date.now() - start) / 1000;
+        span.setAttribute("payment.processing_ms", latencyMs);
 
-        // Synthetic payment outcome — no real gateway
-        const approved = amount > 0;
+        if (callerGone) {
+          paymentRequests.inc({ status: "499" });
+          paymentDuration.observe({ status: "499" }, durationSec);
+          span.setAttribute("payment.caller_disconnected", true);
+          span.setStatus({ code: SpanStatusCode.ERROR, message: "caller disconnected before response" });
+          logger.warn(
+            { payment_id: paymentId, order_id: orderId, processing_ms: latencyMs },
+            "payment completed after caller disconnected"
+          );
+          return;
+        }
+
+        const approved = amount > 0; // synthetic outcome, no real gateway
         const status = approved ? "200" : "422";
-
         paymentRequests.inc({ status });
         paymentDuration.observe({ status }, durationSec);
-        span.setAttribute("payment.latency_ms", latencyMs);
-        span.setAttribute("payment.approved", approved);
-        span.setStatus(
-          approved
-            ? { code: SpanStatusCode.OK }
-            : { code: SpanStatusCode.ERROR, message: "declined" }
-        );
+        span.setStatus(approved ? { code: SpanStatusCode.OK } : { code: SpanStatusCode.ERROR, message: "declined" });
+        logger.info({ payment_id: paymentId, order_id: orderId, processing_ms: latencyMs, approved }, "payment processed");
 
-        logger.info(
-          {
-            payment_id: paymentId,
-            order_id: orderId,
-            latency_ms: latencyMs,
-            approved,
-          },
-          "payment processed"
-        );
-
-        res.writeHead(approved ? 200 : 422, {
-          "Content-Type": "application/json",
-        });
-        res.end(
-          JSON.stringify({
-            payment_id: paymentId,
-            order_id: orderId,
-            status: approved ? "approved" : "declined",
-            processing_ms: latencyMs,
-          })
-        );
-      } catch {
-        // Caller aborted — still record server-side processing
-        const durationSec = (Date.now() - start) / 1000;
-        paymentRequests.inc({ status: "499" });
-        paymentDuration.observe({ status: "499" }, durationSec);
-        span.setAttribute("payment.client_aborted", true);
-        span.setStatus({
-          code: SpanStatusCode.ERROR,
-          message: "client cancelled before completion",
-        });
-        // End will be called in finally
+        res.writeHead(approved ? 200 : 422, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({
+          payment_id: paymentId,
+          order_id: orderId,
+          status: approved ? "approved" : "declined",
+          processing_ms: latencyMs,
+        }));
       } finally {
         span.end();
       }
@@ -192,22 +186,8 @@ async function handleProcess(
   );
 }
 
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(resolve, ms);
-    if (signal) {
-      signal.addEventListener(
-        "abort",
-        () => {
-          clearTimeout(timer);
-          const err = new Error("aborted");
-          err.name = "AbortError";
-          reject(err);
-        },
-        { once: true }
-      );
-    }
-  });
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function readBody(

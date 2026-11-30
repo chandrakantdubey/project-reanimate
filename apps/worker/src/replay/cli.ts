@@ -9,7 +9,9 @@
 
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
-import { getPool, runMigrations } from "@reanimate/core";
+import { getPool, loadEnv } from "@reanimate/core";
+
+loadEnv();
 import { captureReplayRecording } from "./capture.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));

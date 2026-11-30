@@ -9,7 +9,7 @@
     "dev": "tsc && node --env-file-if-exists=../../../.env dist/index.js",
     "start": "node --env-file-if-exists=../../../.env dist/index.js",
     "test:unit": "vitest run --passWithNoTests",
-    "lint": "eslint src --ext .ts",
+    "lint": "eslint src",
     "clean": "rm -rf dist"
   },
   "dependencies": {

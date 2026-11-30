@@ -1,14 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-const PRODUCTS = [
-  { id: "prod-001", name: "Artisan Coffee Blend", price: 1499, currency: "USD" },
-  { id: "prod-002", name: "Mechanical Keyboard Kit", price: 12999, currency: "USD" },
-  { id: "prod-003", name: "Notebook Set", price: 2499, currency: "USD" },
-  { id: "prod-004", name: "Desk Plant Trio", price: 3999, currency: "USD" },
-  { id: "prod-005", name: "Cable Management Kit", price: 1799, currency: "USD" },
-];
+interface Product {
+  id: string;
+  name: string;
+  price: number;
+  currency: string;
+}
 
 function formatPrice(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
@@ -23,31 +22,33 @@ interface CheckoutResult {
 }
 
 export default function ShopPage() {
+  const [products, setProducts] = useState<Product[] | null>(null);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/shop/products")
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((d: { products: Product[] }) => setProducts(d.products))
+      .catch((e: Error) => setCatalogError(`Storefront unavailable (${e.message})`));
+  }, []);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<CheckoutResult | null>(null);
 
   async function handleCheckout() {
     if (!selected) return;
-    const product = PRODUCTS.find((p) => p.id === selected);
+    const product = products?.find((p) => p.id === selected);
     if (!product) return;
 
     setLoading(true);
     setResult(null);
 
     try {
-      const checkoutUrl =
-        process.env["NEXT_PUBLIC_CHECKOUT_URL"] ?? "http://localhost:3011/checkout";
-
-      const res = await fetch(checkoutUrl, {
+      const res = await fetch("/api/shop/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          product_id: product.id,
-          amount: product.price,
-          currency: "USD",
-        }),
-        signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({ product_id: product.id, quantity: 1 }),
+        signal: AbortSignal.timeout(20000),
       });
 
       const data = (await res.json()) as CheckoutResult;
@@ -95,7 +96,13 @@ export default function ShopPage() {
       {/* Product list */}
       <section aria-label="Products">
         <div className="space-y-2 mb-6">
-          {PRODUCTS.map((p) => (
+          {catalogError && (
+            <p role="alert" className="text-sm" style={{ color: "var(--color-firing)" }}>{catalogError}</p>
+          )}
+          {!products && !catalogError && (
+            <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>Loading catalog…</p>
+          )}
+          {(products ?? []).map((p) => (
             <label
               key={p.id}
               className="flex items-center justify-between rounded-lg border px-4 py-3 cursor-pointer transition-colors"
@@ -141,7 +148,7 @@ export default function ShopPage() {
         disabled={!selected || loading}
         className="w-full px-5 py-3 rounded font-medium text-sm transition-opacity disabled:opacity-40"
         style={{
-          background: "var(--color-ai)",
+          background: "var(--color-ai-solid)",
           color: "white",
           cursor: !selected || loading ? "not-allowed" : "pointer",
         }}

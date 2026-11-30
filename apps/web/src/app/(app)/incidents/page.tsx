@@ -1,4 +1,4 @@
-import { listIncidents, type IncidentSummary } from "@/lib/api";
+import { listIncidents, getLabStatus, type IncidentSummary, type LabStatus } from "@/lib/api";
 import Link from "next/link";
 import { StatusBadge, statusForIncident } from "@/components/ui/StatusBadge";
 
@@ -22,7 +22,8 @@ function SeverityIcon({ severity }: { severity: string }) {
     <span
       className="w-2 h-2 rounded-full inline-block shrink-0"
       style={{ background: colors[severity] ?? "var(--color-text-muted)" }}
-      aria-label={severity}
+      role="img"
+      aria-label={`${severity} severity`}
     />
   );
 }
@@ -35,6 +36,12 @@ export default async function IncidentsPage({
   const params = await searchParams;
   let incidents: IncidentSummary[] = [];
   let error: string | null = null;
+  let health: LabStatus["readiness"]["checks"] | null;
+  try {
+    health = (await getLabStatus()).readiness.checks;
+  } catch {
+    health = null;
+  }
 
   try {
     const result = await listIncidents({
@@ -63,14 +70,19 @@ export default async function IncidentsPage({
             {params?.status ? ` · ${params.status}` : ""}
           </p>
         </div>
-        <div className="flex items-center gap-2 text-xs" style={{ color: "var(--color-text-muted)" }}>
-          <span
-            className="w-1.5 h-1.5 rounded-full"
-            style={{ background: "var(--color-healthy)" }}
-            aria-hidden="true"
-          />
-          Connected
-        </div>
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Integration health" style={{ color: "var(--color-text-muted)" }}>
+          {health === null ? (
+            <li style={{ color: "var(--color-warning)" }}>Integration health unavailable</li>
+          ) : (
+            health.map((c) => (
+              <li key={c.name} className="flex items-center gap-1.5" title={c.message}>
+                <span aria-hidden="true" style={{ color: c.passed ? "var(--color-healthy)" : "var(--color-firing)" }}>●</span>
+                {c.name}
+                <span className="sr-only">{c.passed ? "available" : "unavailable"}</span>
+              </li>
+            ))
+          )}
+        </ul>
       </div>
 
       {/* Filters */}
@@ -82,7 +94,6 @@ export default async function IncidentsPage({
           { label: "Resolved", status: "resolved" },
         ].map((f) => {
           const isActive = (f.status ?? "") === (params?.status ?? "");
-          const qs = f.status ? `?status=${f.status}` : "/incidents";
           return (
             <Link
               key={f.label}
@@ -93,7 +104,7 @@ export default async function IncidentsPage({
                 color: isActive ? "var(--color-text-primary)" : "var(--color-text-muted)",
                 border: `1px solid ${isActive ? "var(--color-border)" : "transparent"}`,
               }}
-              aria-pressed={isActive}
+              aria-current={isActive ? "page" : undefined}
             >
               {f.label}
             </Link>

@@ -52,7 +52,7 @@ export async function collectTempoEvidence(
   url.searchParams.set("end", String(Math.floor(end.getTime() / 1000)));
   url.searchParams.set("limit", "10");
 
-  let traceIds: string[] = [];
+  let traceIds: string[];
   try {
     const response = await fetch(url.toString(), {
       headers: { Accept: "application/json" },
@@ -104,46 +104,42 @@ export async function collectTempoEvidence(
 
       if (!res.ok) continue;
 
-      const traceData = (await res.json()) as {
-        batches?: Array<{
-          resource?: { attributes?: Array<{ key: string; value: { stringValue?: string } }> };
-          scopeSpans?: Array<{
-            spans: Array<{
-              spanId: string;
-              parentSpanId?: string;
-              name: string;
-              startTimeUnixNano: string;
-              endTimeUnixNano: string;
-              status?: { code?: number };
-              attributes?: Array<{ key: string; value: { stringValue?: string; intValue?: string } }>;
-            }>;
-          }>;
-        }>;
+      type OtlpAttr = { key: string; value: { stringValue?: string; intValue?: string | number; boolValue?: boolean } };
+      type OtlpSpan = {
+        spanId: string;
+        parentSpanId?: string;
+        name: string;
+        startTimeUnixNano: string;
+        endTimeUnixNano: string;
+        status?: { code?: number | string };
+        attributes?: OtlpAttr[];
       };
+      type OtlpBatch = {
+        resource?: { attributes?: OtlpAttr[] };
+        scopeSpans?: Array<{ spans?: OtlpSpan[] }>;
+        instrumentationLibrarySpans?: Array<{ spans?: OtlpSpan[] }>;
+      };
+      const traceData = (await res.json()) as { batches?: OtlpBatch[]; resourceSpans?: OtlpBatch[] };
+      const batches = traceData.batches ?? traceData.resourceSpans ?? [];
 
       const spans: TraceSpan[] = [];
-      for (const batch of traceData.batches ?? []) {
+      for (const batch of batches) {
         const resourceService =
-          batch.resource?.attributes
-            ?.find((a) => a.key === "service.name")
-            ?.value?.stringValue ?? service;
-
-        for (const scopeSpan of batch.scopeSpans ?? []) {
-          for (const span of (scopeSpan.spans ?? []).slice(0, 200)) {
-            const startMs =
-              Math.floor(Number(span.startTimeUnixNano) / 1_000_000);
-            const endMs =
-              Math.floor(Number(span.endTimeUnixNano) / 1_000_000);
-            const statusCode = span.status?.code ?? 0;
+          batch.resource?.attributes?.find((a) => a.key === "service.name")?.value?.stringValue ?? service;
+        for (const scope of [...(batch.scopeSpans ?? []), ...(batch.instrumentationLibrarySpans ?? [])]) {
+          for (const span of scope.spans ?? []) {
+            if (spans.length >= 200) break;
+            const startMs = Math.floor(Number(span.startTimeUnixNano) / 1_000_000);
+            const endMs = Math.floor(Number(span.endTimeUnixNano) / 1_000_000);
+            const code = span.status?.code;
             const status: TraceSpan["status"] =
-              statusCode === 2 ? "error" : statusCode === 1 ? "ok" : "unset";
-
+              code === 2 || code === "STATUS_CODE_ERROR" ? "error"
+              : code === 1 || code === "STATUS_CODE_OK" ? "ok" : "unset";
             const attrs: Record<string, string> = {};
-            for (const a of span.attributes ?? []) {
-              attrs[a.key] =
-                a.value.stringValue ?? a.value.intValue ?? "";
+            for (const at of span.attributes ?? []) {
+              const v = at.value.stringValue ?? at.value.intValue ?? at.value.boolValue;
+              if (v !== undefined) attrs[at.key] = String(v);
             }
-
             spans.push({
               spanId: span.spanId,
               parentSpanId: span.parentSpanId || undefined,
@@ -163,12 +159,22 @@ export async function collectTempoEvidence(
       const errorCount = spans.filter((s) => s.status === "error").length;
       const contentStr = JSON.stringify({ traceId, spans });
       const hash = createHash("sha256").update(contentStr).digest("hex");
+      const spanList = spans
+        .slice(0, 6)
+        .map((s) => {
+          const extra = ["payment.timeout_ms", "payment.call_ms", "payment.processing_ms", "payment.caller_disconnected"]
+            .filter((k) => s.attributes?.[k] !== undefined)
+            .map((k) => `${k}=${s.attributes?.[k]}`)
+            .join(" ");
+          return `${s.serviceName} "${s.operationName}" ${s.durationMs}ms ${s.status}${extra ? ` (${extra})` : ""}`;
+        })
+        .join("; ");
 
       results.push({
         kind: "trace",
         source: "tempo",
         reference: { traceId, service },
-        summary: `Trace ${traceId.slice(0, 8)}…: ${spans.length} spans, ${errorCount} errors, service=${service}`,
+        summary: `Trace ${traceId.slice(0, 12)}: ${spans.length} spans, ${errorCount} errors: ${spanList}`.slice(0, 500),
         content: { traceId, spans: spans.slice(0, 200) },
         sha256: hash,
         redacted: false,

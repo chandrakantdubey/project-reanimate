@@ -10,7 +10,7 @@
     "start": "next start -p 3000",
     "test:unit": "vitest run --config vitest.config.ts --passWithNoTests",
     "test:e2e": "playwright test",
-    "lint": "next lint",
+    "lint": "eslint src",
     "clean": "rm -rf .next dist"
   },
   "dependencies": {
@@ -32,6 +32,6 @@
     "autoprefixer": "10.4.21",
     "vitest": "5.1.2",
     "@playwright/test": "1.52.0",
-    "axe-playwright": "2.1.0"
+    "@axe-core/playwright": "4.11.1"
   }
 }

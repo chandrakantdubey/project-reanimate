@@ -67,11 +67,11 @@ export default async function ProposalPage({
     <div className="max-w-5xl mx-auto px-6 py-6">
       {/* Breadcrumb */}
       <nav className="text-xs mb-4" aria-label="Breadcrumb">
-        <Link href="/incidents" className="hover:underline" style={{ color: "var(--color-text-muted)" }}>
+        <Link href="/incidents" className="underline" style={{ color: "var(--color-text-muted)" }}>
           Mission Control
         </Link>
         <span className="mx-2" style={{ color: "var(--color-text-muted)" }} aria-hidden="true">/</span>
-        <Link href={`/incidents/${incidentId}`} className="hover:underline" style={{ color: "var(--color-text-muted)" }}>
+        <Link href={`/incidents/${incidentId}`} className="underline" style={{ color: "var(--color-text-muted)" }}>
           Incident
         </Link>
         <span className="mx-2" style={{ color: "var(--color-text-muted)" }} aria-hidden="true">/</span>
@@ -113,7 +113,7 @@ export default async function ProposalPage({
 
       <div className="grid lg:grid-cols-3 gap-6">
         {/* Diff + verification */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="lg:col-span-2 space-y-6 min-w-0">
           {/* Proposed change */}
           <section aria-labelledby="change-heading">
             <h2
@@ -187,7 +187,7 @@ export default async function ProposalPage({
               <pre
                 className="p-4 text-xs overflow-x-auto leading-relaxed"
                 style={{ color: "var(--color-text-mono)", fontFamily: "var(--font-mono)" }}
-                aria-label="Unified diff"
+                aria-label="Unified diff" tabIndex={0}
               >
                 <code>{proposal.diffContent || "— diff not available —"}</code>
               </pre>
@@ -286,7 +286,7 @@ export default async function ProposalPage({
         </div>
 
         {/* Approval sidebar */}
-        <div className="space-y-5">
+        <div className="space-y-5 min-w-0">
           {/* Approval state */}
           <section aria-labelledby="approval-heading">
             <h2

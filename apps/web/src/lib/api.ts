@@ -161,6 +161,11 @@ export interface InvestigationDetail {
   };
   evidence: EvidenceItem[];
   hypotheses: HypothesisItem[];
+  proposals: Array<{ id: string; state: string; diffHash: string; staleReason: string | null; createdAt: string }>;
+}
+
+export async function requestRemediation(investigationId: string): Promise<{ queued: boolean }> {
+  return apiFetch(`/v1/investigations/${investigationId}/proposals`, { method: "POST", body: "{}" });
 }
 
 export async function getInvestigation(id: string): Promise<InvestigationDetail> {
@@ -255,6 +260,20 @@ export async function createPullRequest(
 
 // ─── Lab ─────────────────────────────────────────────────────────────────────
 
+export interface LabRunView {
+  id: string;
+  environment: string;
+  status: string;
+  settings: { trafficRps: number; ttlSeconds: number };
+  startedAt: string;
+  expiresAt: string;
+  completedAt?: string;
+  linkedIncidentId?: string;
+  failureReason?: string;
+  traffic: { sent: number; ok: number; failed: number };
+  baselineCheckedAt?: string;
+}
+
 export interface LabStatus {
   readiness: {
     environment: string;
@@ -263,14 +282,8 @@ export interface LabStatus {
     activeRunId?: string;
     checkedAt: string;
   };
-  activeRun?: {
-    id: string;
-    environment: string;
-    status: string;
-    settings: { trafficRps: number; ttlSeconds: number };
-    startedAt: string;
-    expiresAt: string;
-  };
+  activeRun?: LabRunView;
+  lastRun?: LabRunView;
 }
 
 export async function getLabStatus(): Promise<LabStatus> {
@@ -314,6 +327,15 @@ export interface ReplayRecording {
   verification?: {
     status: string;
     policyChecks?: Array<{ rule: string; passed: boolean }>;
+  };
+  proposal?: {
+    repo: string;
+    baseSha: string;
+    diffHash: string;
+    policyVersion: string;
+    state: string;
+    diff: string;
+    approvedAt?: string;
   };
   prUrl?: string;
   prNumber?: number;

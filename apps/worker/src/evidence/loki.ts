@@ -52,6 +52,21 @@ function redactInjection(message: string): { message: string; redacted: boolean 
   return { message, redacted: false };
 }
 
+/** Structured fields worth surfacing in the summary (generic HTTP/client fields) */
+const SUMMARY_FIELDS = ["status", "error", "deadline_ms", "payment_call_ms", "processing_ms", "latency_ms", "approved"];
+
+/** Group lines by message (fields included) and report the most frequent ones */
+function summarizeLines(service: string, lines: LogLine[]): string {
+  const counts = new Map<string, number>();
+  for (const l of lines) counts.set(l.message, (counts.get(l.message) ?? 0) + 1);
+  const top = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([m, n]) => `${n}x "${m.slice(0, 140)}"`)
+    .join("; ");
+  return `${lines.length} log lines from ${service}: ${top}`.slice(0, 500);
+}
+
 export async function collectLokiEvidence(
   lokiUrl: string,
   service: string,
@@ -112,6 +127,10 @@ export async function collectLokiEvidence(
           const parsed = JSON.parse(rawMessage) as Record<string, unknown>;
           message = String(parsed["msg"] ?? parsed["message"] ?? rawMessage);
           level = String(parsed["level"] ?? parsed["severity"] ?? "");
+          const fields = SUMMARY_FIELDS.filter((f) => parsed[f] !== undefined)
+            .map((f) => `${f}=${String(parsed[f]).slice(0, 60)}`)
+            .join(" ");
+          if (fields) message = `${message} [${fields}]`;
         } catch {
           // Plain text log — use as-is
         }
@@ -142,7 +161,7 @@ export async function collectLokiEvidence(
         kind: "log",
         source: "loki",
         reference: { query, service },
-        summary: `${lines.length} log lines from ${service} in window`,
+        summary: summarizeLines(service, lines),
         content: { lines: lines.slice(0, 400) },
         timeRangeStart: start.toISOString(),
         timeRangeEnd: end.toISOString(),

@@ -3,6 +3,7 @@ import type { Pool } from "@reanimate/core";
 import { ingestAlert } from "@reanimate/core";
 import { AlertmanagerPayload } from "@reanimate/contracts";
 import type { Config } from "../config.js";
+import { webhookIngest } from "./metrics.js";
 
 const MAX_BODY_SIZE = 128 * 1024; // 128 KB
 
@@ -21,6 +22,7 @@ export async function registerAlertRoutes(
       // Parse and validate the Alertmanager payload
       const result = AlertmanagerPayload.safeParse(request.body);
       if (!result.success) {
+        webhookIngest.inc({ status: "invalid" });
         return reply.status(422).send({
           type: "https://reanimate.dev/errors/validation",
           title: "Invalid Alertmanager payload",
@@ -67,6 +69,7 @@ export async function registerAlertRoutes(
             { err, fingerprint: alert.fingerprint },
             "Failed to ingest alert"
           );
+          webhookIngest.inc({ status: "unavailable" });
           // Return 503 so Alertmanager retries
           return reply.status(503).send({
             type: "https://reanimate.dev/errors/service-unavailable",
@@ -78,6 +81,7 @@ export async function registerAlertRoutes(
         }
       }
 
+      webhookIngest.inc({ status: "accepted" });
       return reply.status(202).send({ accepted: results.length, results });
     }
   );

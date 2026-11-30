@@ -19,7 +19,7 @@ interface Props {
   incidentId: string;
 }
 
-export function ProposalActions({ proposal, verification, approval, incidentId }: Props) {
+export function ProposalActions({ proposal, verification, approval }: Props) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -133,7 +133,7 @@ export function ProposalActions({ proposal, verification, approval, incidentId }
             }}
           >
             ✓ Draft PR created:{" "}
-            <a href={prUrl} target="_blank" rel="noopener noreferrer" className="underline font-medium">
+            <a href={prUrl} target="_blank" rel="noopener noreferrer" className="underline font-medium break-all">
               {prUrl}
             </a>
           </div>

@@ -15,6 +15,10 @@ processors:
     limit_mib: 512
     spike_limit_mib: 128
 
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
 exporters:
   prometheusremotewrite:
     endpoint: "http://prometheus:9090/api/v1/write"
@@ -54,4 +58,4 @@ service:
       processors: [memory_limiter, batch]
       exporters: [loki]
 
-  extensions: []
+  extensions: [health_check]

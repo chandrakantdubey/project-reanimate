@@ -1,7 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "@reanimate/core";
-import { z } from "zod";
-import { StartLabRunRequest, ResetLabRunRequest } from "@reanimate/contracts";
+import { StartLabRunRequest } from "@reanimate/contracts";
 import type { Config } from "../config.js";
 
 export async function registerLabRoutes(
@@ -9,35 +8,55 @@ export async function registerLabRoutes(
   pool: Pool,
   config: Config
 ): Promise<void> {
-  // GET /v1/lab/status
-  app.get("/v1/lab/status", async (request, reply) => {
-    const activeRun = await pool.query(
-      `SELECT id, environment, status, settings, started_at, expires_at,
-              completed_at, cleaned_up_at, linked_incident_id, failure_reason,
-              created_at, updated_at
-       FROM lab_runs
-       WHERE environment = 'demo'
-         AND status IN ('preparing','healthy','injecting','observing','resetting')
-       LIMIT 1`
-    );
-
-    // Basic readiness checks
+  // GET /v1/lab/status — environment readiness, active run, last finished run
+  app.get("/v1/lab/status", async (_request, reply) => {
+    const probe = async (name: string, url: string) => {
+      const started = Date.now();
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(2000) });
+        return { name, passed: res.ok, message: res.ok ? `${Date.now() - started} ms` : `HTTP ${res.status}` };
+      } catch (err) {
+        return { name, passed: false, message: err instanceof Error ? err.message : "unreachable" };
+      }
+    };
+    const dbCheck = await pool
+      .query("SELECT 1")
+      .then(() => ({ name: "database", passed: true, message: "connected" }))
+      .catch(() => ({ name: "database", passed: false, message: "unreachable" }));
     const checks = [
-      { name: "database", passed: true, message: "Connected" },
+      dbCheck,
+      ...(await Promise.all([
+        probe("checkout service", `${config.CHECKOUT_SERVICE_URL}/healthz`),
+        probe("payment service", `${config.PAYMENT_SERVICE_URL}/healthz`),
+        probe("prometheus", `${config.PROMETHEUS_URL}/-/ready`),
+        probe("alertmanager", `${config.ALERTMANAGER_URL}/-/ready`),
+      ])),
     ];
 
-    // Check if no conflicting run
-    const hasActiveRun = activeRun.rows.length > 0;
+    const cols = `id, environment, status, settings, started_at, expires_at, completed_at,
+      cleaned_up_at, linked_incident_id, failure_reason, created_at, updated_at,
+      traffic_sent, traffic_ok, traffic_failed, baseline_checked_at`;
+    const active = await pool.query(
+      `SELECT ${cols} FROM lab_runs
+       WHERE environment = 'demo' AND status IN ('preparing','healthy','injecting','observing','resetting')
+       LIMIT 1`
+    );
+    const last = await pool.query(
+      `SELECT ${cols} FROM lab_runs
+       WHERE environment = 'demo' AND status NOT IN ('preparing','healthy','injecting','observing','resetting')
+       ORDER BY updated_at DESC LIMIT 1`
+    );
 
     return reply.status(200).send({
       readiness: {
         environment: "demo",
-        ready: !hasActiveRun,
+        ready: checks.every((c) => c.passed) && active.rows.length === 0,
         checks,
-        activeRunId: activeRun.rows[0]?.id ?? undefined,
+        activeRunId: active.rows[0]?.id ?? undefined,
         checkedAt: new Date().toISOString(),
       },
-      activeRun: activeRun.rows[0] ? rowToLabRun(activeRun.rows[0]) : undefined,
+      activeRun: active.rows[0] ? rowToLabRun(active.rows[0]) : undefined,
+      lastRun: last.rows[0] ? rowToLabRun(last.rows[0]) : undefined,
     });
   });
 
@@ -55,7 +74,7 @@ export async function registerLabRoutes(
     }
 
     const { scenario, settings, idempotencyKey } = body.data;
-    const trafficRps = settings?.trafficRps ?? 10;
+    const trafficRps = settings?.trafficRps ?? 5;
     const ttlSeconds = settings?.ttlSeconds ?? 300;
     const expiresAt = new Date(Date.now() + ttlSeconds * 1000).toISOString();
 
@@ -169,7 +188,7 @@ export async function registerLabRoutes(
       `INSERT INTO outbox (event_type, entity_id, payload, job_key)
        VALUES ('lab.reset', $1, $2, $3)
        ON CONFLICT (job_key) DO NOTHING`,
-      [id, JSON.stringify({ runId: id }), `lab:reset:${id}`]
+      [id, JSON.stringify({ runId: id }), `lab:reset:${id}:${Date.now()}`]
     );
 
     return reply.status(200).send({ status: "resetting" });
@@ -187,6 +206,12 @@ function rowToLabRun(r: Record<string, unknown>) {
     completedAt: r.completed_at ? (r.completed_at as Date).toISOString() : undefined,
     cleanedUpAt: r.cleaned_up_at ? (r.cleaned_up_at as Date).toISOString() : undefined,
     linkedIncidentId: r.linked_incident_id ?? undefined,
+    traffic: {
+      sent: Number(r.traffic_sent ?? 0),
+      ok: Number(r.traffic_ok ?? 0),
+      failed: Number(r.traffic_failed ?? 0),
+    },
+    baselineCheckedAt: r.baseline_checked_at ? (r.baseline_checked_at as Date).toISOString() : undefined,
     failureReason: r.failure_reason ?? undefined,
     createdAt: (r.created_at as Date).toISOString(),
     updatedAt: (r.updated_at as Date).toISOString(),
