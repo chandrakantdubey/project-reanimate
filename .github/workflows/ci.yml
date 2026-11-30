@@ -49,7 +49,8 @@ jobs:
 
   public-e2e:
     name: Browser E2E (public replay, accessibility, 360 px)
-    runs-on: ubuntu-latest
+    # Playwright 1.52 supports Ubuntu up to 24.04; ubuntu-latest resolves to 26.04
+    runs-on: ubuntu-24.04
     needs: checks
     timeout-minutes: 20
     services:
@@ -85,7 +86,7 @@ jobs:
       - name: Public replay E2E
         run: pnpm --filter @reanimate/web exec playwright test -g "public surfaces"
       - if: failure()
-        run: tail -50 /tmp/api.log /tmp/web.log
+        run: tail -n 50 /tmp/api.log /tmp/web.log
 
   secret-scan:
     name: Secret scan
