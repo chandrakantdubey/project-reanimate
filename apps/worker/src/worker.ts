@@ -3,9 +3,9 @@ import pino from "pino";
 import { runMigrations, getPool, checkConnection } from "@reanimate/core";
 import { loadWorkerConfig } from "./config.js";
 import { runInvestigateJob, InvestigateJobData } from "./jobs/investigate.js";
-import { dispatchPendingOutbox } from "./dispatcher.js";
-import { runLabJob, LabJobData } from "./jobs/lab.js";
+import { dispatchPendingOutbox } from "./dispatcher.js";import { runLabJob, LabJobData } from "./jobs/lab.js";
 import { runPrJob, PrJobData } from "./jobs/pr.js";
+import { runRemediationJob, RemediationJobData } from "./jobs/remediation.js";
 
 const logger = pino({
   name: "worker",
@@ -42,6 +42,7 @@ const connection = {
 const investigationQueue = new Queue("investigation", { connection });
 const labQueue = new Queue("lab", { connection });
 const prQueue = new Queue("pull-requests", { connection });
+const remediationQueue = new Queue("remediation", { connection });
 
 // ─── Job handlers ─────────────────────────────────────────────────────────────
 
@@ -82,8 +83,20 @@ const prWorker = new BullWorker<PrJobData>(
   }
 );
 
+const remediationWorker = new BullWorker<RemediationJobData>(
+  "remediation",
+  async (job) => {
+    logger.info({ jobId: job.id, data: job.data }, "Processing remediation verification job");
+    await runRemediationJob(job.data, pool);
+  },
+  {
+    connection,
+    concurrency: 1,
+  }
+);
+
 // Worker error handling
-for (const w of [investigationWorker, labWorker, prWorker]) {
+for (const w of [investigationWorker, labWorker, prWorker, remediationWorker]) {
   w.on("failed", (job, err) => {
     logger.error({ jobId: job?.id, err: err.message }, "Job failed");
   });
@@ -95,9 +108,16 @@ for (const w of [investigationWorker, labWorker, prWorker]) {
 // ─── Outbox dispatcher loop ──────────────────────────────────────────────────
 
 async function dispatcherLoop() {
+  const queues = {
+    investigation: investigationQueue,
+    lab: labQueue,
+    pullRequests: prQueue,
+    remediation: remediationQueue,
+  };
+
   while (true) {
     try {
-      const dispatched = await dispatchPendingOutbox(investigationQueue, config);
+      const dispatched = await dispatchPendingOutbox(queues, config);
       if (dispatched > 0) {
         logger.info({ dispatched }, "Outbox jobs dispatched");
       }
@@ -123,9 +143,11 @@ async function shutdown() {
   await investigationWorker.close();
   await labWorker.close();
   await prWorker.close();
+  await remediationWorker.close();
   await investigationQueue.close();
   await labQueue.close();
   await prQueue.close();
+  await remediationQueue.close();
   await pool.end();
   process.exit(0);
 }

@@ -1,7 +1,9 @@
 import { z } from "zod";
 
 const ConfigSchema = z.object({
-  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  NODE_ENV: z
+    .enum(["development", "test", "production"])
+    .default("development"),
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1).default("redis://localhost:6379"),
   DEFAULT_PROJECT_ID: z
@@ -17,30 +19,38 @@ const ConfigSchema = z.object({
   LOKI_URL: z.string().url().default("http://localhost:3100"),
   TEMPO_URL: z.string().url().default("http://localhost:3200"),
 
-  // GitHub integration
-  GITHUB_TOKEN: z.string().optional(),
-  GITHUB_WORKLOAD_REPO: z.string().default("reanimate/shop-workload"),
+  // GitHub -- uses gh CLI auth, no token in env
+  GITHUB_REPO: z.string().default("chandrakantdubey/reanimate-shop-workload"),
+  GITHUB_BASE_BRANCH: z.string().default("main"),
 
-  // LLM provider
-  LLM_PROVIDER: z.enum(["openai", "anthropic", "mock"]).default("mock"),
-  OPENAI_API_KEY: z.string().optional(),
-  OPENAI_MODEL: z.string().default("gpt-4o"),
-  ANTHROPIC_API_KEY: z.string().optional(),
-  ANTHROPIC_MODEL: z.string().default("claude-3-5-sonnet-20241022"),
-  LLM_MAX_COST_PER_INVESTIGATION_USD: z.coerce.number().default(0.50),
+  // LLM -- any OpenAI-compatible endpoint
+  // Set LLM_PROVIDER=mock to skip the LLM call during development
+  LLM_PROVIDER: z.enum(["openai_compatible", "mock"]).default("mock"),
+  LLM_BASE_URL: z.string().url().optional(),
+  LLM_API_KEY: z.string().optional(),
+  LLM_MODEL: z.string().default("gpt-4o"),
+  LLM_MAX_COST_PER_INVESTIGATION_USD: z.coerce.number().default(0.5),
 
   // Policy
   REMEDIATION_POLICY_VERSION: z.string().default("v1"),
-  WORKLOAD_REPO: z.string().default(""),
 
   // Shop services
-  PAYMENT_SERVICE_URL: z.string().url().default("http://localhost:3012"),
+  PAYMENT_SERVICE_URL: z
+    .string()
+    .url()
+    .default("http://localhost:3012"),
 });
 
 export type WorkerConfig = z.infer<typeof ConfigSchema>;
 
 export function loadWorkerConfig(): WorkerConfig {
-  const result = ConfigSchema.safeParse(process.env);
+  // Treat LLM_BASE_URL being set as openai_compatible mode
+  const env = { ...process.env };
+  if (env["LLM_BASE_URL"] && !env["LLM_PROVIDER"]) {
+    env["LLM_PROVIDER"] = "openai_compatible";
+  }
+
+  const result = ConfigSchema.safeParse(env);
   if (!result.success) {
     const missing = result.error.issues.map((i) => i.path.join(".")).join(", ");
     console.error(`[Reanimate Worker] Missing configuration: ${missing}`);

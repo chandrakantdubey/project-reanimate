@@ -227,8 +227,7 @@ export async function runInvestigateJob(
       incident.service,
       incident.environment,
       incident.startsAt,
-      30,
-      config.GITHUB_TOKEN
+      30
     );
 
     for (const obs of githubResult.observations) {
