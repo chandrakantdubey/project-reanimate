@@ -1,8 +1,31 @@
+/**
+ * Lab controller jobs (privileged, predefined actions only).
+ *
+ * scenario_a: commits a config change to the workload repo with a neutral message,
+ *             records a real deployment observation (real SHAs) and deploys the
+ *             committed value to the checkout service.
+ * scenario_b: raises payment latency; checkout revision is untouched.
+ * reset:      restores payment latency and the baseline checkout config, and
+ *             deploys whatever revision is then at the head of the base branch.
+ *
+ * Scenario identity stays here: commit messages, release IDs and deployment rows
+ * are neutral, so the investigator only ever sees what a real deploy would show.
+ */
 import pino from "pino";
 import type { Pool } from "@reanimate/core";
 import type { WorkerConfig } from "../config.js";
+import { getBranchHead, getFileAtRef, putFile } from "../github/gh.js";
+import { readConfigValue, setConfigValue } from "../remediation/config-edit.js";
+import { ALLOWLISTED_KEYS } from "../verification/sandbox.js";
 
 const logger = pino({ name: "worker:lab" });
+
+/** Lab-private constants (never visible to the investigator) */
+const BASELINE_TIMEOUT_MS = 800;
+const FAULT_TIMEOUT_MS = 100;
+const BASELINE_PAYMENT_LATENCY_MS = 300;
+const FAULT_PAYMENT_LATENCY_MS = 1500;
+const KEY = ALLOWLISTED_KEYS[0];
 
 export interface LabJobData {
   runId: string;
@@ -12,128 +35,113 @@ export interface LabJobData {
   action?: "start" | "reset";
 }
 
-export async function runLabJob(
-  data: LabJobData,
-  pool: Pool,
-  config: WorkerConfig
-): Promise<void> {
-  const { runId, action = "start", scenario, trafficRps = 10 } = data;
-
-  logger.info({ runId, action, scenario }, "Lab job starting");
-
-  if (action === "start") {
-    await startLabRun(runId, scenario, trafficRps, pool, config);
-  } else if (action === "reset") {
-    await resetLabRun(runId, pool, config);
-  }
-}
-
-async function startLabRun(
-  runId: string,
-  scenario: string | undefined,
-  trafficRps: number,
-  pool: Pool,
-  config: WorkerConfig
-): Promise<void> {
+export async function runLabJob(data: LabJobData, pool: Pool, config: WorkerConfig): Promise<void> {
+  const { runId, action = "start" } = data;
+  logger.info({ runId, action }, "Lab job starting");
   try {
-    // Apply the scenario fault
-    if (scenario === "scenario_a") {
-      // Scenario A: Deploy checkout with 100ms timeout (regression)
-      // In a real deployment, this would switch to the regressed revision.
-      // For MVP: update environment variable via payment service config endpoint.
-      // We set the checkout timeout to 100ms by calling payment service's config endpoint.
-      // Note: The fault IS the client timeout reduction — this is on checkout, not payment.
-      // We simulate this by updating the checkout's PAYMENT_TIMEOUT_MS via a sidecar mechanism.
-      // For the MVP demo, the operator manually sets PAYMENT_TIMEOUT_MS=100.
-      logger.info({ runId }, "Scenario A: Would deploy regression revision to checkout");
-      // Record deployment observation for the investigation to find
-      await pool.query(
-        `INSERT INTO deployment_observations
-           (service, environment, sha, previous_sha, deployed_at, release_id, diff_url)
-         VALUES ($1, $2, $3, $4, now(), $5, $6)
-         ON CONFLICT (service, environment, sha) DO NOTHING`,
-        [
-          "checkout",
-          "demo",
-          "abc1234regression",    // Regressed SHA (timeout=100ms)
-          "def5678baseline",       // Previous healthy SHA (timeout=800ms)
-          "lab-run-" + runId,
-          null,
-        ]
-      );
-    } else if (scenario === "scenario_b") {
-      // Scenario B: Increase payment latency to 1500ms
-      logger.info({ runId }, "Scenario B: Increasing payment latency to 1500ms");
-      await setPaymentLatency(1500, config.PAYMENT_SERVICE_URL);
-      // No deployment change to record
+    if (action === "reset") {
+      await resetRun(runId, pool, config);
+    } else {
+      await startRun(runId, data.scenario, pool, config);
     }
-
-    // Update run status to observing
-    await pool.query(
-      `UPDATE lab_runs SET status = 'observing', updated_at = now() WHERE id = $1`,
-      [runId]
-    );
-
-    logger.info({ runId, scenario }, "Lab run started successfully");
   } catch (err) {
-    logger.error({ err, runId }, "Lab start failed");
+    logger.error({ err, runId }, `Lab ${action} failed`);
     await pool.query(
-      `UPDATE lab_runs SET status = 'failed', failure_reason = $2, updated_at = now() WHERE id = $1`,
-      [runId, err instanceof Error ? err.message : String(err)]
+      "UPDATE lab_runs SET status = 'failed', failure_reason = $2, updated_at = now() WHERE id = $1",
+      [runId, (err instanceof Error ? err.message : String(err)).slice(0, 500)]
     );
   }
 }
 
-async function resetLabRun(
-  runId: string,
-  pool: Pool,
-  config: WorkerConfig
-): Promise<void> {
-  try {
-    // Restore payment latency to baseline
-    await setPaymentLatency(300, config.PAYMENT_SERVICE_URL);
-    logger.info({ runId }, "Payment latency restored to 300ms");
+async function startRun(runId: string, scenario: string | undefined, pool: Pool, config: WorkerConfig) {
+  await setRunStatus(pool, runId, "injecting");
 
-    // Record restoration deployment for scenario A
+  if (scenario === "scenario_a") {
+    await commitAndDeployTimeout(pool, config, FAULT_TIMEOUT_MS, "chore: tune checkout client settings");
+  } else if (scenario === "scenario_b") {
+    await setPaymentLatency(config, FAULT_PAYMENT_LATENCY_MS);
+  } else {
+    throw new Error(`Unknown scenario selector`);
+  }
+
+  await setRunStatus(pool, runId, "observing");
+  logger.info({ runId }, "Fault injected; observing");
+}
+
+async function resetRun(runId: string, pool: Pool, config: WorkerConfig) {
+  await setPaymentLatency(config, BASELINE_PAYMENT_LATENCY_MS);
+  await commitAndDeployTimeout(pool, config, BASELINE_TIMEOUT_MS, "chore: update checkout client settings");
+  await pool.query(
+    `UPDATE lab_runs SET status = 'idle', completed_at = now(), cleaned_up_at = now(), updated_at = now()
+     WHERE id = $1`,
+    [runId]
+  );
+  logger.info({ runId }, "Lab run reset to baseline");
+}
+
+/**
+ * Ensure the workload repo's base branch has KEY = value (committing only if needed),
+ * then deploy the head revision: record the deployment and push the value to checkout.
+ */
+async function commitAndDeployTimeout(pool: Pool, config: WorkerConfig, value: number, message: string) {
+  const repo = config.GITHUB_REPO;
+  const branch = config.GITHUB_BASE_BRANCH;
+  const path = config.WORKLOAD_CONFIG_PATH;
+
+  const previousSha = await getBranchHead(repo, branch);
+  const file = await getFileAtRef(repo, path, previousSha);
+  const current = readConfigValue(file.content, KEY);
+
+  let deployedSha = previousSha;
+  if (current !== value) {
+    const updated = setConfigValue(file.content, KEY, current, value);
+    deployedSha = await putFile(repo, branch, path, updated, file.blobSha, message);
+  }
+
+  // "Deploy": the running checkout takes the value from the committed revision
+  const deployedFile = await getFileAtRef(repo, path, deployedSha);
+  const deployedValue = readConfigValue(deployedFile.content, KEY);
+  await setCheckoutTimeout(config, deployedValue);
+
+  if (deployedSha !== previousSha) {
     await pool.query(
       `INSERT INTO deployment_observations
-         (service, environment, sha, previous_sha, deployed_at, release_id)
-       VALUES ($1, $2, $3, $4, now(), $5)
+         (service, environment, sha, previous_sha, deployed_at, release_id, diff_url)
+       VALUES ('checkout', 'demo', $1, $2, now(), $3, $4)
        ON CONFLICT (service, environment, sha) DO NOTHING`,
-      ["checkout", "demo", "def5678baseline", "abc1234regression", "lab-reset-" + runId]
-    );
-
-    // Complete the run
-    await pool.query(
-      `UPDATE lab_runs
-       SET status = 'idle', completed_at = now(), cleaned_up_at = now(), updated_at = now()
-       WHERE id = $1`,
-      [runId]
-    );
-
-    logger.info({ runId }, "Lab run reset complete");
-  } catch (err) {
-    logger.error({ err, runId }, "Lab reset failed");
-    await pool.query(
-      `UPDATE lab_runs SET status = 'failed', failure_reason = $2, updated_at = now() WHERE id = $1`,
-      [runId, err instanceof Error ? err.message : String(err)]
+      [
+        deployedSha,
+        previousSha,
+        `rel-${deployedSha.slice(0, 7)}`,
+        `https://github.com/${repo}/compare/${previousSha}...${deployedSha}`,
+      ]
     );
   }
+  logger.info({ deployedSha: deployedSha.slice(0, 8), deployedValue }, "Checkout revision deployed");
 }
 
-async function setPaymentLatency(latencyMs: number, paymentUrl: string): Promise<void> {
-  try {
-    const url = new URL("/internal/config", paymentUrl);
-    const response = await fetch(url.toString(), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ latency_ms: latencyMs }),
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok) {
-      logger.warn({ status: response.status }, "Failed to set payment latency");
-    }
-  } catch {
-    logger.warn("Payment service not reachable — skipping latency config");
-  }
+async function setCheckoutTimeout(config: WorkerConfig, timeoutMs: number) {
+  await postInternalConfig(new URL("/internal/config", config.CHECKOUT_SERVICE_URL), {
+    payment_timeout_ms: timeoutMs,
+  });
+}
+
+async function setPaymentLatency(config: WorkerConfig, latencyMs: number) {
+  await postInternalConfig(new URL("/internal/config", config.PAYMENT_SERVICE_URL), {
+    latency_ms: latencyMs,
+  });
+}
+
+async function postInternalConfig(url: URL, body: Record<string, number>) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) throw new Error(`${url.host} rejected config change: HTTP ${res.status}`);
+}
+
+async function setRunStatus(pool: Pool, runId: string, status: string) {
+  await pool.query("UPDATE lab_runs SET status = $2, updated_at = now() WHERE id = $1", [runId, status]);
 }

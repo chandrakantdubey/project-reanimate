@@ -19,5 +19,7 @@ if [ -z "${ALERTMANAGER_WEBHOOK_SECRET:-}" ]; then
 fi
 
 printf '%s' "$ALERTMANAGER_WEBHOOK_SECRET" > "$SCRIPT_DIR/webhook_secret"
-chmod 600 "$SCRIPT_DIR/webhook_secret"
+# 644: Alertmanager runs as "nobody" inside the container and must read this bind mount.
+# Local-dev trade-off: other local users can read it. Use a secrets manager outside local dev.
+chmod 644 "$SCRIPT_DIR/webhook_secret"
 echo "Done. Alertmanager webhook secret written to packages/infra/webhook_secret"

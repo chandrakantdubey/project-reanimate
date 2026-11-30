@@ -304,11 +304,66 @@ export async function registerIncidentRoutes(
       [id]
     );
 
+    const proposals = await pool.query(
+      `SELECT id, state, diff_hash, stale_reason, created_at
+       FROM patch_proposals WHERE investigation_id = $1 ORDER BY created_at DESC`,
+      [id]
+    );
+
     return reply.status(200).send({
       investigation: rowToInvestigation(inv.rows[0]),
       evidence: evidence.rows.map(rowToEvidence),
       hypotheses: hypotheses.rows.map(rowToHypothesis),
+      proposals: proposals.rows.map((r) => ({
+        id: r.id,
+        state: r.state,
+        diffHash: r.diff_hash,
+        staleReason: r.stale_reason ?? null,
+        createdAt: (r.created_at as Date).toISOString(),
+      })),
     });
+  });
+
+  // POST /v1/investigations/:id/proposals — request an evidence-based remediation.
+  // The worker decides eligibility deterministically; ineligible requests are
+  // recorded as a "remediation_withheld" timeline event with the reason.
+  app.post("/v1/investigations/:id/proposals", async (request, reply) => {
+    const { id } = request.params as { id: string };
+
+    const inv = await pool.query<{ state: string; incident_id: string }>(
+      `SELECT i.state, i.incident_id FROM investigations i
+       JOIN incidents x ON x.id = i.incident_id
+       WHERE i.id = $1 AND x.project_id = $2`,
+      [id, "00000000-0000-0000-0000-000000000001"]
+    );
+    const row = inv.rows[0];
+    if (!row) {
+      return reply.status(404).send({
+        type: "https://reanimate.dev/errors/not-found",
+        title: "Not Found",
+        status: 404,
+        traceId: request.id,
+      });
+    }
+    if (row.state !== "hypothesis_ready") {
+      return reply.status(409).send({
+        type: "https://reanimate.dev/errors/conflict",
+        title: "Conflict",
+        status: 409,
+        detail: `Investigation is ${row.state}; remediation requires hypothesis_ready`,
+        traceId: request.id,
+      });
+    }
+
+    // One proposal request per investigation (job_key dedupes repeats)
+    await pool.query(
+      `INSERT INTO outbox (event_type, entity_id, payload, job_key)
+       VALUES ('remediation.propose', $1, $2, $3)
+       ON CONFLICT (job_key) DO NOTHING`,
+      [id, JSON.stringify({ investigationId: id }), `propose:${id}`]
+    );
+
+    return reply.status(202).send({ investigationId: id, queued: true });
   });
 }
 

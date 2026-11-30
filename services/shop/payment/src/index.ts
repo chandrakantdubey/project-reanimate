@@ -10,7 +10,7 @@ import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 
 // ─── Configuration ─────────────────────────────────────────────────────────────
 
-const PORT = Number(process.env["PORT"] ?? 3012);
+const PORT = Number(process.env["PAYMENT_PORT"] ?? 3012);
 /** Server-side processing latency (ms) — configurable by lab controller */
 const PAYMENT_LATENCY_MS = Number(process.env["PAYMENT_LATENCY_MS"] ?? 300);
 const OTEL_ENDPOINT =

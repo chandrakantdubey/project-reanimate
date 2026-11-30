@@ -86,11 +86,12 @@ export async function callLLM(
     return callMockProvider(prompt, evidenceIds);
   }
 
+  const baseUrl = config.LLM_BASE_URL;
   if (!config.LLM_API_KEY) {
     throw new Error("LLM_API_KEY not configured");
   }
 
-  const endpoint = config.LLM_BASE_URL.replace(/\/$/, "") + "/chat/completions";
+  const endpoint = baseUrl.replace(/\/$/, "") + "/chat/completions";
 
   const response = await fetch(endpoint, {
     method: "POST",
@@ -145,7 +146,7 @@ export async function callLLM(
     promptTokens: data.usage.prompt_tokens,
     completionTokens: data.usage.completion_tokens,
     model: data.model || config.LLM_MODEL,
-    provider: new URL(config.LLM_BASE_URL).hostname,
+    provider: new URL(baseUrl).hostname,
   };
 }
 
@@ -196,81 +197,51 @@ export function validateHypothesisResponse(
   return parsed;
 }
 
-// ─── Mock provider for testing ───────────────────────────────────────────────
+// ─── Mock provider (offline development only) ────────────────────────────────
+// Not a model. It applies a fixed rule to the evidence kinds in the prompt so the
+// pipeline can be exercised without an API key. Results are labelled as mock.
 
-async function callMockProvider(
-  prompt: string,
-  evidenceIds: string[]
-): Promise<LLMCallResult> {
-  const hasDeadlineEvidence =
-    prompt.includes("deadline_exceeded") || prompt.includes("timeout");
-  const hasDeploymentEvidence =
-    prompt.includes("deployment") &&
-    prompt.includes("sha") &&
-    !prompt.includes("No deployment recorded");
+function evidenceByKind(prompt: string): Map<string, string[]> {
+  const byKind = new Map<string, string[]>();
+  for (const m of prompt.matchAll(/ID: (\S+)\n\s+Kind: (\w+)/g)) {
+    const [, id, kind] = m;
+    if (!id || !kind) continue;
+    byKind.set(kind, [...(byKind.get(kind) ?? []), id]);
+  }
+  return byKind;
+}
+
+async function callMockProvider(prompt: string, _evidenceIds: string[]): Promise<LLMCallResult> {
+  const byKind = evidenceByKind(prompt);
+  const metrics = byKind.get("metric") ?? [];
+  const deployments = byKind.get("deployment") ?? [];
+  const gaps = byKind.get("gap") ?? [];
+  const limitations = ["Mock provider: rule-based placeholder, not model analysis"];
 
   let response: z.infer<typeof ModelHypothesisResponse>;
 
-  if (evidenceIds.length === 0) {
+  if (metrics.length === 0) {
     response = {
       outcome: "insufficient_evidence",
-      missingSources: ["metrics", "traces", "deployment"],
-      nextActions: [
-        "Ensure telemetry backends are reachable",
-        "Check deployment records",
-      ],
+      missingSources: ["metrics"],
+      nextActions: ["Restore Prometheus access and re-run the investigation"],
+      limitations,
     };
-  } else if (hasDeploymentEvidence && hasDeadlineEvidence) {
-    // Scenario A pattern: deployment + deadline failures
+  } else if (deployments.length > 0) {
     response = {
       outcome: "hypotheses",
       hypotheses: [
         {
           summary:
-            "Client timeout regression: a deployed configuration change reduced the checkout payment deadline below the payment service processing latency, causing deadline-exceeded failures while payment server latency remains at healthy baseline",
-          confidence: "high",
-          supportingEvidenceIds: evidenceIds.slice(
-            0,
-            Math.min(3, evidenceIds.length)
-          ),
-          contradictingEvidenceIds: [],
-          alternatives: [
-            "Downstream payment service degradation",
-            "Network latency between checkout and payment",
-          ],
-          validationPlan: [
-            "Compare deployed config revision with baseline",
-            "Verify payment server latency is at baseline",
-          ],
-        },
-      ],
-      limitations: ["Mock provider — real model analysis required"],
-    };
-  } else if (hasDeadlineEvidence) {
-    // Scenario B pattern: deadline failures without deployment change
-    response = {
-      outcome: "hypotheses",
-      hypotheses: [
-        {
-          summary:
-            "Downstream dependency degradation: payment service processing latency increased beyond the checkout client deadline, while no new deployment to checkout occurred",
+            "Client configuration regression: a checkout deployment shortly before the alert changed the payment client timeout; checkout requests now exceed their deadline",
           confidence: "medium",
-          supportingEvidenceIds: evidenceIds.slice(
-            0,
-            Math.min(3, evidenceIds.length)
-          ),
+          supportingEvidenceIds: [...deployments.slice(0, 1), ...metrics.slice(0, 2)],
           contradictingEvidenceIds: [],
-          alternatives: [
-            "Client timeout misconfiguration",
-            "Network path degradation",
-          ],
-          validationPlan: [
-            "Check payment service latency metrics",
-            "Verify checkout revision is unchanged",
-          ],
+          alternatives: ["Downstream payment latency increase"],
+          validationPlan: ["Compare the deployed config with the previous revision", "Confirm payment server latency is at baseline"],
         },
       ],
-      limitations: ["Mock provider — real model analysis required"],
+      limitations,
     };
   } else {
     response = {
@@ -278,18 +249,15 @@ async function callMockProvider(
       hypotheses: [
         {
           summary:
-            "Service health degradation: elevated error rate observed in checkout",
-          confidence: "low",
-          supportingEvidenceIds: evidenceIds.slice(
-            0,
-            Math.min(2, evidenceIds.length)
-          ),
+            "Downstream dependency degradation: payment latency rose above the checkout deadline while no checkout deployment occurred in the window",
+          confidence: "medium",
+          supportingEvidenceIds: [...metrics.slice(0, 2), ...gaps.slice(0, 1)],
           contradictingEvidenceIds: [],
-          alternatives: ["Insufficient data to determine cause"],
-          validationPlan: ["Gather additional telemetry"],
+          alternatives: ["Client timeout misconfiguration"],
+          validationPlan: ["Investigate payment service health", "Do not change the checkout timeout without evidence"],
         },
       ],
-      limitations: ["Mock provider — real model analysis required"],
+      limitations,
     };
   }
 

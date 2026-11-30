@@ -6,9 +6,10 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "dev": "node --watch --loader ts-node/esm src/worker.ts",
+    "dev": "tsc && node dist/worker.js",
     "start": "node dist/worker.js",
     "capture:replay": "node dist/replay/cli.js",
+    "llm:check": "node dist/llm/check.js",
     "test:unit": "vitest run --config vitest.config.ts --passWithNoTests",
     "lint": "eslint src --ext .ts",
     "clean": "rm -rf dist"
@@ -25,6 +26,8 @@
     "@types/node": "22.15.33",
     "typescript": "5.8.3",
     "vitest": "5.1.2",
-    "ts-node": "10.9.2"
+    "ts-node": "10.9.2",
+    "fast-check": "4.11.0",
+    "@fast-check/vitest": "0.6.0"
   }
 }

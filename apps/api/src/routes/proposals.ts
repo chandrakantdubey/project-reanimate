@@ -221,28 +221,9 @@ export async function registerProposalRoutes(
 
     const { idempotencyKey } = body.data;
 
-    // Check proposal is approved with passing verification
-    const proposal = await pool.query(
-      `SELECT p.id, p.state, p.diff_hash, p.base_sha, p.base_branch, p.repo,
-              p.policy_version, p.diff_content, p.action
-       FROM patch_proposals p
-       WHERE p.id = $1 AND p.state = 'approved'`,
-      [id]
-    );
-
-    if (!proposal.rows[0]) {
-      return reply.status(409).send({
-        type: "https://reanimate.dev/errors/conflict",
-        title: "Conflict",
-        status: 409,
-        detail: "Proposal is not in approved state or does not exist",
-        traceId: request.id,
-      });
-    }
-
-    // Check for existing PR (idempotent)
+    // Idempotent: a recorded PR is returned as-is
     const existingPr = await pool.query(
-      "SELECT id, number, url FROM pull_requests WHERE proposal_id = $1",
+      "SELECT number, url FROM pull_requests WHERE proposal_id = $1",
       [id]
     );
     if (existingPr.rows[0]) {
@@ -253,24 +234,53 @@ export async function registerProposalRoutes(
       });
     }
 
-    // Queue PR creation via outbox
-    await pool.query(
-      `INSERT INTO outbox (event_type, entity_id, payload, job_key)
-       VALUES ('pr.create', $1, $2, $3)
-       ON CONFLICT (job_key) DO NOTHING`,
-      [
-        id,
-        JSON.stringify({ proposalId: id }),
-        `pr:create:${idempotencyKey}`,
-      ]
-    );
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const current = await client.query<{ state: string }>(
+        "SELECT state FROM patch_proposals WHERE id = $1 FOR UPDATE",
+        [id]
+      );
+      const state = current.rows[0]?.state;
 
-    // Update proposal state
-    await pool.query(
-      `UPDATE patch_proposals SET state = 'pr_pending', updated_at = now()
-       WHERE id = $1 AND state = 'approved'`,
-      [id]
-    );
+      if (state === "pr_pending") {
+        await client.query("ROLLBACK");
+        return reply.status(202).send({ prNumber: null, prUrl: null, created: false, message: "PR creation already in progress" });
+      }
+      // approved → first attempt; pr_failed → explicit retry
+      if (state !== "approved" && state !== "pr_failed") {
+        await client.query("ROLLBACK");
+        return reply.status(409).send({
+          type: "https://reanimate.dev/errors/conflict",
+          title: "Conflict",
+          status: 409,
+          detail: `Proposal is ${state ?? "missing"}; a PR needs an approved proposal`,
+          traceId: request.id,
+        });
+      }
+
+      await client.query(
+        "UPDATE patch_proposals SET state = 'pr_pending', updated_at = now() WHERE id = $1",
+        [id]
+      );
+      await client.query(
+        `INSERT INTO outbox (event_type, entity_id, payload, job_key)
+         VALUES ('pr.create', $1, $2, $3)
+         ON CONFLICT (job_key) DO NOTHING`,
+        [id, JSON.stringify({ proposalId: id }), `pr:create:${id}:${idempotencyKey}`]
+      );
+      await client.query(
+        `INSERT INTO audit_events (actor, action, entity_type, entity_id, correlation_id, metadata)
+         VALUES ('operator', 'request_pull_request', 'patch_proposal', $1, $2, $3)`,
+        [id, request.id, JSON.stringify({ retry: state === "pr_failed" })]
+      );
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      client.release();
+    }
 
     return reply.status(202).send({
       prNumber: null,

@@ -2,7 +2,7 @@ import Fastify from "fastify";
 import fastifyCors from "@fastify/cors";
 import fastifyHelmet from "@fastify/helmet";
 import { loadConfig } from "./config.js";
-import { createPool, checkConnection, runMigrations } from "@reanimate/core";
+import { createPool, runMigrations, loadEnv } from "@reanimate/core";
 import { registerAuthPlugin } from "./plugins/auth.js";
 import { registerErrorHandler } from "./plugins/errors.js";
 import { registerHealthRoutes } from "./routes/health.js";
@@ -59,7 +59,9 @@ export async function buildServer() {
 }
 
 async function start() {
+  const envFile = loadEnv();
   const { app, pool, config } = await buildServer();
+  app.log.info({ envFile: envFile ?? "none (using process environment)" }, "Configuration loaded");
 
   // Run migrations on startup
   try {

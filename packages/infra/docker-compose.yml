@@ -99,6 +99,7 @@ services:
     networks: [reanimate]
     volumes:
       - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./webhook_secret:/etc/alertmanager/webhook_secret:ro
     command:
       - "--config.file=/etc/alertmanager/alertmanager.yml"
       - "--storage.path=/alertmanager"

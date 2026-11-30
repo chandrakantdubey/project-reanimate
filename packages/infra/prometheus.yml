@@ -22,19 +22,19 @@ scrape_configs:
   # Reanimate Shop services — instrumented with /metrics endpoint
   - job_name: "shop-checkout"
     static_configs:
-      - targets: ["172.19.0.1:3011"]
+      - targets: ["host.docker.internal:3011"]
     metrics_path: "/metrics"
     scrape_interval: 5s
 
   - job_name: "shop-payment"
     static_configs:
-      - targets: ["172.19.0.1:3012"]
+      - targets: ["host.docker.internal:3012"]
     metrics_path: "/metrics"
     scrape_interval: 5s
 
   # Reanimate API
   - job_name: "reanimate-api"
     static_configs:
-      - targets: ["172.19.0.1:3001"]
+      - targets: ["host.docker.internal:3001"]
     metrics_path: "/metrics"
     scrape_interval: 15s

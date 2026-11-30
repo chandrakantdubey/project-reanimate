@@ -17,9 +17,10 @@ import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 
 const PAYMENT_URL =
   process.env["PAYMENT_URL"] ?? "http://localhost:3012/process";
-const PORT = Number(process.env["PORT"] ?? 3011);
+const PORT = Number(process.env["CHECKOUT_PORT"] ?? 3011);
 /** Client deadline for payment calls (ms) — the regression target */
-const PAYMENT_TIMEOUT_MS = Number(process.env["PAYMENT_TIMEOUT_MS"] ?? 800);
+// Runtime value; the lab controller "deploys" a revision by posting to /internal/config
+let PAYMENT_TIMEOUT_MS = Number(process.env["PAYMENT_TIMEOUT_MS"] ?? 800);
 const OTEL_ENDPOINT =
   process.env["OTEL_EXPORTER_OTLP_ENDPOINT"] ?? "http://localhost:4318";
 
@@ -85,6 +86,26 @@ const server = createServer(async (req, res) => {
     res.end(
       JSON.stringify({ status: "ok", payment_timeout_ms: PAYMENT_TIMEOUT_MS })
     );
+    return;
+  }
+
+  // Lab controller only: apply the config of the deployed revision
+  if (req.url === "/internal/config" && req.method === "POST") {
+    try {
+      const parsed = JSON.parse(await readBody(req)) as Record<string, unknown>;
+      const value = parsed["payment_timeout_ms"];
+      if (typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 60_000) {
+        PAYMENT_TIMEOUT_MS = value;
+        logger.info({ payment_timeout_ms: value }, "deployed config applied");
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ payment_timeout_ms: value }));
+        return;
+      }
+    } catch {
+      // fall through
+    }
+    res.writeHead(400, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: "invalid_config" }));
     return;
   }
 

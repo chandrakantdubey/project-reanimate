@@ -1,21 +1,35 @@
 import { Worker as BullWorker, Queue } from "bullmq";
 import pino from "pino";
-import { runMigrations, getPool, checkConnection } from "@reanimate/core";
+import { runMigrations, getPool, checkConnection, loadEnv } from "@reanimate/core";
 import { loadWorkerConfig } from "./config.js";
-import { runInvestigateJob, InvestigateJobData } from "./jobs/investigate.js";
-import { dispatchPendingOutbox } from "./dispatcher.js";import { runLabJob, LabJobData } from "./jobs/lab.js";
-import { runPrJob, PrJobData } from "./jobs/pr.js";
-import { runRemediationJob, RemediationJobData } from "./jobs/remediation.js";
+import { runInvestigateJob, type InvestigateJobData } from "./jobs/investigate.js";
+import { dispatchPendingOutbox } from "./dispatcher.js";
+import { runLabJob, type LabJobData } from "./jobs/lab.js";
+import { runPrJob, type PrJobData } from "./jobs/pr.js";
+import {
+  runRemediationJob,
+  runProposeJob,
+  type RemediationJobData,
+  type ProposeJobData,
+} from "./jobs/remediation.js";
+
+// Load the repo-root .env before anything reads configuration
+const envFile = loadEnv();
 
 const logger = pino({
   name: "worker",
   level: process.env["LOG_LEVEL"] ?? "info",
-  ...(process.env["NODE_ENV"] === "development"
-    ? { transport: { target: "pino-pretty" } }
-    : {}),
 });
 
 const config = loadWorkerConfig();
+logger.info(
+  {
+    envFile: envFile ?? "none (using process environment)",
+    llm: config.LLM_PROVIDER === "mock" ? "mock" : `${config.LLM_BASE_URL} model=${config.LLM_MODEL}`,
+    workloadRepo: config.GITHUB_REPO,
+  },
+  "Configuration loaded"
+);
 
 // Verify database
 const pool = getPool();
@@ -24,7 +38,6 @@ if (!(await checkConnection(pool))) {
   process.exit(1);
 }
 
-// Run migrations
 try {
   await runMigrations(pool);
   logger.info("Database migrations complete");
@@ -35,9 +48,7 @@ try {
 
 // ─── BullMQ setup ─────────────────────────────────────────────────────────────
 
-const connection = {
-  url: config.REDIS_URL,
-};
+const connection = { url: config.REDIS_URL };
 
 const investigationQueue = new Queue("investigation", { connection });
 const labQueue = new Queue("lab", { connection });
@@ -49,53 +60,47 @@ const remediationQueue = new Queue("remediation", { connection });
 const investigationWorker = new BullWorker<InvestigateJobData>(
   "investigation",
   async (job) => {
-    logger.info({ jobId: job.id, data: job.data }, "Processing investigation job");
+    logger.info({ jobId: job.id }, "Processing investigation job");
     await runInvestigateJob(job.data, pool, config);
   },
-  {
-    connection,
-    concurrency: 2,
-    lockDuration: 120_000, // 2-minute lease per job
-  }
+  { connection, concurrency: 2, lockDuration: 120_000 }
 );
 
 const labWorker = new BullWorker<LabJobData>(
   "lab",
   async (job) => {
-    logger.info({ jobId: job.id, data: job.data }, "Processing lab job");
-    await runLabJob(job.data, pool, config);
+    // Job name comes from the outbox event type: lab.start | lab.reset
+    const action = job.name === "lab.reset" ? "reset" : "start";
+    logger.info({ jobId: job.id, action }, "Processing lab job");
+    await runLabJob({ ...job.data, action }, pool, config);
   },
-  {
-    connection,
-    concurrency: 1, // Serialized — one active lab run
-  }
+  { connection, concurrency: 1 }
 );
 
 const prWorker = new BullWorker<PrJobData>(
   "pull-requests",
   async (job) => {
-    logger.info({ jobId: job.id, data: job.data }, "Processing PR job");
+    logger.info({ jobId: job.id }, "Processing PR job");
     await runPrJob(job.data, pool, config);
   },
-  {
-    connection,
-    concurrency: 1,
-  }
+  { connection, concurrency: 1 }
 );
 
-const remediationWorker = new BullWorker<RemediationJobData>(
+const remediationWorker = new BullWorker<RemediationJobData | ProposeJobData>(
   "remediation",
   async (job) => {
-    logger.info({ jobId: job.id, data: job.data }, "Processing remediation verification job");
-    await runRemediationJob(job.data, pool);
+    // remediation.propose → build proposal from evidence; remediation.verify → sandbox
+    if (job.name === "remediation.propose") {
+      logger.info({ jobId: job.id }, "Processing remediation proposal job");
+      await runProposeJob(job.data as ProposeJobData, pool, config);
+    } else {
+      logger.info({ jobId: job.id }, "Processing remediation verification job");
+      await runRemediationJob(job.data as RemediationJobData, pool);
+    }
   },
-  {
-    connection,
-    concurrency: 1,
-  }
+  { connection, concurrency: 1 }
 );
 
-// Worker error handling
 for (const w of [investigationWorker, labWorker, prWorker, remediationWorker]) {
   w.on("failed", (job, err) => {
     logger.error({ jobId: job?.id, err: err.message }, "Job failed");
@@ -115,12 +120,10 @@ async function dispatcherLoop() {
     remediation: remediationQueue,
   };
 
-  while (true) {
+  for (;;) {
     try {
       const dispatched = await dispatchPendingOutbox(queues, config);
-      if (dispatched > 0) {
-        logger.info({ dispatched }, "Outbox jobs dispatched");
-      }
+      if (dispatched > 0) logger.info({ dispatched }, "Outbox jobs dispatched");
     } catch (err) {
       logger.error({ err }, "Dispatcher error");
     }
@@ -128,26 +131,27 @@ async function dispatcherLoop() {
   }
 }
 
-// ─── Start ───────────────────────────────────────────────────────────────────
-
-logger.info({ db: "connected", redis: config.REDIS_URL }, "Worker started");
+logger.info({ redis: config.REDIS_URL }, "Worker started");
 
 dispatcherLoop().catch((err) => {
   logger.fatal({ err }, "Dispatcher crashed");
   process.exit(1);
 });
 
-// Graceful shutdown
 async function shutdown() {
   logger.info("Worker shutting down...");
-  await investigationWorker.close();
-  await labWorker.close();
-  await prWorker.close();
-  await remediationWorker.close();
-  await investigationQueue.close();
-  await labQueue.close();
-  await prQueue.close();
-  await remediationQueue.close();
+  await Promise.all([
+    investigationWorker.close(),
+    labWorker.close(),
+    prWorker.close(),
+    remediationWorker.close(),
+  ]);
+  await Promise.all([
+    investigationQueue.close(),
+    labQueue.close(),
+    prQueue.close(),
+    remediationQueue.close(),
+  ]);
   await pool.end();
   process.exit(0);
 }

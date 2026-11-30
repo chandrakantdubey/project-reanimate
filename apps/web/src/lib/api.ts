@@ -3,26 +3,29 @@
  * Used by both server components and client components.
  */
 
-const API_URL =
-  typeof window !== "undefined"
-    ? (process.env["NEXT_PUBLIC_API_URL"] ?? "http://localhost:3001")
-    : (process.env["API_URL"] ?? "http://localhost:3001");
+const isBrowser = typeof window !== "undefined";
 
-const API_SECRET =
-  typeof window !== "undefined"
-    ? (process.env["NEXT_PUBLIC_API_SECRET"] ?? "")
-    : (process.env["REANIMATE_API_SECRET"] ?? "");
+/**
+ * Browser: same-origin proxy (/api/reanimate/*) that adds the secret server-side.
+ * Server components: call the API directly with REANIMATE_API_SECRET from .env.
+ * The secret is never shipped to the browser.
+ */
+function resolveUrl(path: string): string {
+  if (isBrowser) return `/api/reanimate${path.replace(/^\/v1/, "")}`;
+  return `${process.env["API_URL"] ?? "http://localhost:3001"}${path}`;
+}
 
 function authHeaders(): Record<string, string> {
-  if (!API_SECRET) return {};
-  return { Authorization: `Bearer ${API_SECRET}` };
+  if (isBrowser) return {};
+  const secret = process.env["REANIMATE_API_SECRET"];
+  return secret ? { Authorization: `Bearer ${secret}` } : {};
 }
 
 async function apiFetch<T>(
   path: string,
   options?: RequestInit
 ): Promise<T> {
-  const url = `${API_URL}${path}`;
+  const url = resolveUrl(path);
   const res = await fetch(url, {
     ...options,
     headers: {

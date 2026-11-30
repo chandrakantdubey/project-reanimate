@@ -1,8 +1,7 @@
-import { createHash } from "crypto";
-
 import type { Pool } from "@reanimate/core";
+import { compareCommits } from "../github/gh.js";
 
-/** Score a commit/diff for likelihood of causing the incident */
+/** Deterministic ranking score for a deployment candidate (a lead, not a probability). */
 export function scoreDeploymentCandidate(
   deployedAt: string,
   alertStartsAt: string,
@@ -10,41 +9,31 @@ export function scoreDeploymentCandidate(
   affectedService: string,
   diffContent: string
 ): number {
-  const deployTime = new Date(deployedAt).getTime();
-  const alertTime = new Date(alertStartsAt).getTime();
-  const diffMins = (alertTime - deployTime) / (1000 * 60);
+  const diffMins =
+    (new Date(alertStartsAt).getTime() - new Date(deployedAt).getTime()) / 60_000;
 
-  // 0.40 × temporal_proximity: deployed within 30 minutes before alert
-  let temporal = 0;
-  if (diffMins >= 0 && diffMins <= 30) {
-    temporal = Math.max(0, 1 - diffMins / 30);
-  } else if (diffMins < 0) {
-    temporal = 0; // Deployed after alert — not causal
-  }
+  // 0.40 × temporal proximity: deployed within 30 min before the alert
+  const temporal = diffMins >= 0 && diffMins <= 30 ? 1 - diffMins / 30 : 0;
 
-  // 0.30 × touched_service_path
-  const serviceKeywords = [affectedService, "config", "timeout", "payment"];
+  // 0.30 × touched a path belonging to the affected service
   const touchedService = touchedFiles.some((f) =>
-    serviceKeywords.some((kw) => f.toLowerCase().includes(kw))
+    [affectedService, "config"].some((kw) => f.toLowerCase().includes(kw))
+  )
+    ? 1
+    : 0;
+
+  // 0.20 × semantic match between the diff and the failure mode
+  const semantic = Math.min(
+    ["timeout", "deadline", "latency", "retry"].filter((kw) =>
+      diffContent.toLowerCase().includes(kw)
+    ).length / 2,
+    1
   );
-  const touchedServiceScore = touchedService ? 1.0 : 0.0;
 
-  // 0.20 × semantic_change_match
-  const semanticKeywords = ["timeout", "deadline", "latency", "retry", "config"];
-  const semanticMatches = semanticKeywords.filter((kw) =>
-    diffContent.toLowerCase().includes(kw)
-  ).length;
-  const semanticScore = Math.min(semanticMatches / 3, 1.0);
-
-  // 0.10 × recent_deploy_health_shift (placeholder — always 0.5 for MVP)
+  // 0.10 × recent deploy health shift — not measured yet, neutral
   const healthShift = 0.5;
 
-  return (
-    0.4 * temporal +
-    0.3 * touchedServiceScore +
-    0.2 * semanticScore +
-    0.1 * healthShift
-  );
+  return 0.4 * temporal + 0.3 * touchedService + 0.2 * semantic + 0.1 * healthShift;
 }
 
 export interface DeploymentObservation {
@@ -65,31 +54,32 @@ export interface GitHubEvidenceResult {
   gaps: Array<{ source: string; reason: string }>;
 }
 
-/** Fetch deployment observations from the database and optionally GitHub */
+const MAX_DIFF_CHARS = 4000;
+
+/**
+ * Deployment observations for the service in the window before the alert,
+ * each enriched with the real compare diff (previous deployed SHA → deployed SHA)
+ * from the workload repository via `gh`.
+ */
 export async function collectGitHubEvidence(
   pool: Pool,
+  repo: string,
   service: string,
   environment: string,
   alertStartsAt: string,
-  windowMinutes = 30,
-  githubToken?: string
+  windowMinutes = 30
 ): Promise<GitHubEvidenceResult> {
   const alertTime = new Date(alertStartsAt);
-  const windowStart = new Date(alertTime.getTime() - windowMinutes * 60 * 1000);
+  const windowStart = new Date(alertTime.getTime() - windowMinutes * 60_000);
   const gaps: Array<{ source: string; reason: string }> = [];
 
-  // Look up deployment observations recorded in the DB
   const result = await pool.query<{
-    id: string;
-    service: string;
-    environment: string;
     sha: string;
     previous_sha: string | null;
     deployed_at: Date;
     release_id: string | null;
-    diff_url: string | null;
   }>(
-    `SELECT id, service, environment, sha, previous_sha, deployed_at, release_id, diff_url
+    `SELECT sha, previous_sha, deployed_at, release_id
      FROM deployment_observations
      WHERE service = $1 AND environment = $2
        AND deployed_at BETWEEN $3 AND $4
@@ -98,86 +88,56 @@ export async function collectGitHubEvidence(
     [service, environment, windowStart.toISOString(), alertTime.toISOString()]
   );
 
-  const observations: DeploymentObservation[] = [];
+  if (result.rows.length === 0) {
+    gaps.push({
+      source: "deployment_record",
+      reason: `No deployment of ${service}/${environment} recorded in the ${windowMinutes} minutes before the alert (deployed revision unchanged in window)`,
+    });
+    return { observations: [], gaps };
+  }
 
+  const observations: DeploymentObservation[] = [];
   for (const row of result.rows) {
     let changedFiles: string[] = [];
     let diffExcerpt = "";
+    let diffUrl: string | undefined;
 
-    // Try to fetch diff from GitHub if token available
-    if (githubToken && row.previous_sha && row.diff_url) {
+    if (row.previous_sha) {
       try {
-        const githubResult = await fetchGitHubDiff(
-          row.diff_url,
-          githubToken
-        );
-        changedFiles = githubResult.changedFiles;
-        diffExcerpt = githubResult.diffExcerpt;
-      } catch {
+        const cmp = await compareCommits(repo, row.previous_sha, row.sha);
+        changedFiles = cmp.files.map((f) => f.filename).slice(0, 50);
+        diffExcerpt = cmp.files
+          .map((f) => `--- ${f.filename} (${f.status})\n${f.patch ?? "(binary or no patch)"}`)
+          .join("\n")
+          .slice(0, MAX_DIFF_CHARS);
+        diffUrl = cmp.htmlUrl;
+      } catch (err) {
         gaps.push({
           source: "github",
-          reason: "Failed to fetch diff from GitHub",
+          reason: `Could not fetch diff ${row.previous_sha.slice(0, 8)}...${row.sha.slice(0, 8)}: ${err instanceof Error ? err.message.slice(0, 200) : String(err)}`,
         });
       }
     }
 
-    const score = scoreDeploymentCandidate(
-      row.deployed_at.toISOString(),
-      alertStartsAt,
-      changedFiles,
-      service,
-      diffExcerpt
-    );
-
     observations.push({
-      service: row.service,
-      environment: row.environment,
+      service,
+      environment,
       sha: row.sha,
       previousSha: row.previous_sha ?? undefined,
       deployedAt: row.deployed_at.toISOString(),
       releaseId: row.release_id ?? undefined,
-      diffUrl: row.diff_url ?? undefined,
+      diffUrl,
       changedFiles,
-      diffExcerpt: diffExcerpt.slice(0, 5000),
-      proximityScore: score,
-    });
-  }
-
-  if (result.rows.length === 0) {
-    gaps.push({
-      source: "deployment_record",
-      reason: `No deployment recorded for ${service}/${environment} within ${windowMinutes} minutes before alert`,
+      diffExcerpt,
+      proximityScore: scoreDeploymentCandidate(
+        row.deployed_at.toISOString(),
+        alertStartsAt,
+        changedFiles,
+        service,
+        diffExcerpt
+      ),
     });
   }
 
   return { observations, gaps };
-}
-
-async function fetchGitHubDiff(
-  compareUrl: string,
-  token: string
-): Promise<{ changedFiles: string[]; diffExcerpt: string }> {
-  const response = await fetch(compareUrl, {
-    headers: {
-      Authorization: `token ${token}`,
-      Accept: "application/vnd.github.v3+json",
-    },
-    signal: AbortSignal.timeout(7000),
-  });
-
-  if (!response.ok) {
-    throw new Error(`GitHub API ${response.status}`);
-  }
-
-  const data = (await response.json()) as {
-    files?: Array<{ filename: string; patch?: string }>;
-  };
-
-  const changedFiles = (data.files ?? []).map((f) => f.filename);
-  const diffExcerpt = (data.files ?? [])
-    .map((f) => `--- ${f.filename}\n${f.patch ?? ""}`)
-    .join("\n")
-    .slice(0, 10000);
-
-  return { changedFiles, diffExcerpt };
 }

@@ -119,7 +119,8 @@ export async function runInvestigateJob(
         ]
       );
 
-      if (ev.kind !== "gap") {
+      // Gaps are evidence too (missing or negative signal); the model may cite them
+      {
         evidenceIds.push(evidenceId);
         evidenceSummaries.push({
           id: evidenceId,
@@ -167,7 +168,8 @@ export async function runInvestigateJob(
         ]
       );
 
-      if (ev.kind !== "gap") {
+      // Gaps are evidence too (missing or negative signal); the model may cite them
+      {
         evidenceIds.push(evidenceId);
         evidenceSummaries.push({
           id: evidenceId,
@@ -209,7 +211,8 @@ export async function runInvestigateJob(
         ]
       );
 
-      if (ev.kind !== "gap") {
+      // Gaps are evidence too (missing or negative signal); the model may cite them
+      {
         evidenceIds.push(evidenceId);
         evidenceSummaries.push({
           id: evidenceId,
@@ -224,6 +227,7 @@ export async function runInvestigateJob(
     // 3d. GitHub/deployment evidence
     const githubResult = await collectGitHubEvidence(
       pool,
+      config.GITHUB_REPO,
       incident.service,
       incident.environment,
       incident.startsAt,
@@ -266,7 +270,11 @@ export async function runInvestigateJob(
         id: evidenceId,
         kind: "deployment",
         source: "deployment_record",
-        summary: `Deployment: ${obs.service}@${obs.sha.slice(0, 8)} deployed ${obs.deployedAt}`,
+        summary:
+          `Deployment of ${obs.service} revision ${obs.sha.slice(0, 12)} at ${obs.deployedAt}` +
+          (obs.previousSha ? ` (previous revision ${obs.previousSha.slice(0, 12)})` : "") +
+          `. Changed files: ${obs.changedFiles.join(", ") || "unknown"}.` +
+          (obs.diffExcerpt ? `\n   Diff (untrusted repository content):\n${obs.diffExcerpt.slice(0, 1500)}` : ""),
         reference: { sha: obs.sha, service: obs.service },
       });
     }
@@ -290,6 +298,14 @@ export async function runInvestigateJob(
           gap.reason,
         ]
       );
+      evidenceIds.push(evidenceId);
+      evidenceSummaries.push({
+        id: evidenceId,
+        kind: "gap",
+        source: gap.source,
+        summary: gapSummary,
+        reference: { reason: gap.reason },
+      });
     }
 
     logger.info({ investigationId, evidenceCount: evidenceIds.length }, "Evidence collected");
@@ -304,7 +320,27 @@ export async function runInvestigateJob(
     return;
   }
 
-  // 4. Update state to analyzing
+  // 4a. Deterministic abstention: without metrics, client-deadline vs downstream-latency
+  // cannot be distinguished, so do not ask the model to guess.
+  const hasMetrics = evidenceSummaries.some((e) => e.kind === "metric");
+  if (!hasMetrics) {
+    await pool.query(
+      `UPDATE investigations
+       SET state = 'insufficient_evidence', model_call_count = 0,
+           failure_reason = $2, completed_at = now(), updated_at = now()
+       WHERE id = $1`,
+      [investigationId, "No metric evidence collected (Prometheus unavailable or no samples in window)"]
+    );
+    await appendIncidentEvent(pool, incidentId, {
+      kind: "insufficient_evidence",
+      summary: "Insufficient evidence: no metrics in window — cannot compare client deadline with downstream latency",
+      metadata: { investigationId },
+    });
+    logger.info({ investigationId }, "Investigation: insufficient_evidence (no metrics, model not called)");
+    return;
+  }
+
+  // 4b. Update state to analyzing
   await pool.query(
     `UPDATE investigations SET state = 'analyzing', updated_at = now() WHERE id = $1`,
     [investigationId]

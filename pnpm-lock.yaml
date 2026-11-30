@@ -124,9 +124,15 @@ importers:
         specifier: 3.24.4
         version: 3.24.4
     devDependencies:
+      '@fast-check/vitest':
+        specifier: 0.6.0
+        version: 0.6.0(vitest@5.1.2)
       '@types/node':
         specifier: 22.15.33
         version: 22.15.33
+      fast-check:
+        specifier: 4.11.0
+        version: 4.11.0
       ts-node:
         specifier: 10.9.2
         version: 10.9.2(@types/node@22.15.33)(typescript@5.8.3)

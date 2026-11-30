@@ -1,7 +1,7 @@
 import { createServer } from "http";
 import pino from "pino";
 
-const PORT = Number(process.env["PORT"] ?? 3010);
+const PORT = Number(process.env["STOREFRONT_PORT"] ?? 3010);
 const CHECKOUT_URL =
   process.env["CHECKOUT_URL"] ?? "http://localhost:3011/checkout";
 
