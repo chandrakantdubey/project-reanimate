@@ -12,3 +12,6 @@ coverage/
 playwright-report/
 test-results/
 .run/
+video/raw/
+video/voice/
+video/out/
