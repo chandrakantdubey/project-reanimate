@@ -20,6 +20,20 @@ const ConfigSchema = z.object({
   ALERTMANAGER_URL: z.string().url().default("http://localhost:9093"),
   /** Comma-separated CORS origins */
   CORS_ORIGINS: z.string().default("http://localhost:3000"),
+  /**
+   * Interface to bind. Alertmanager and Prometheus run in Docker and reach the API via
+   * host-gateway, so it listens on all interfaces; the host firewall keeps 3001 private.
+   */
+  HOST: z.string().min(1).default("0.0.0.0"),
+  /** Public browser origin (e.g. https://43-205-111-8.sslip.io). Enables Secure cookies and the Origin check. */
+  PUBLIC_ORIGIN: z.string().url().optional(),
+  /**
+   * Proxy hops whose X-Forwarded-For is believed (comma-separated IPs/CIDRs, e.g. "127.0.0.1").
+   * Unset: X-Forwarded-For is ignored and request.ip is the socket address.
+   */
+  TRUST_PROXY: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().optional()),
+  /** Hosted-demo abuse limits */
+  LAB_MAX_RUNS_PER_DAY: z.coerce.number().int().min(0).default(12),
 });
 
 export type Config = z.infer<typeof ConfigSchema>;

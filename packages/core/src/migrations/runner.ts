@@ -9,6 +9,7 @@ const MIGRATIONS: Array<{ version: number; name: string; file: string }> = [
   { version: 1, name: "initial_schema", file: "001_initial_schema.sql" },
   { version: 2, name: "lab_traffic", file: "002_lab_traffic.sql" },
   { version: 3, name: "investigation_audit", file: "003_investigation_audit.sql" },
+  { version: 4, name: "auth", file: "004_auth.sql" },
 ];
 
 export async function runMigrations(pool: Pool): Promise<void> {

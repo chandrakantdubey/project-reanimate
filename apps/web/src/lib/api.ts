@@ -6,21 +6,20 @@
 const isBrowser = typeof window !== "undefined";
 
 /**
- * Browser: same-origin proxy (/api/reanimate/*) that adds the secret server-side.
- * Server components: call the API directly with REANIMATE_API_SECRET from .env.
- * The secret is never shipped to the browser.
+ * Browser: same-origin proxy (/api/reanimate/*), which forwards the session cookie.
+ * Server components: call the API directly with the signed-in user's cookie.
+ * The web app holds no API credential of its own; the API decides what each user may do.
  */
 function resolveUrl(path: string): string {
   if (isBrowser) return `/api/reanimate${path.replace(/^\/v1/, "")}`;
   return `${process.env["API_URL"] ?? "http://localhost:3001"}${path}`;
 }
-
-function authHeaders(): Record<string, string> {
+async function authHeaders(): Promise<Record<string, string>> {
   if (isBrowser) return {};
-  const secret = process.env["REANIMATE_API_SECRET"];
-  return secret ? { Authorization: `Bearer ${secret}` } : {};
+  const { cookies } = await import("next/headers");
+  const session = (await cookies()).get("reanimate_session")?.value;
+  return session ? { Cookie: `reanimate_session=${encodeURIComponent(session)}` } : {};
 }
-
 async function apiFetch<T>(
   path: string,
   options?: RequestInit
@@ -28,28 +27,36 @@ async function apiFetch<T>(
   const url = resolveUrl(path);
   const res = await fetch(url, {
     ...options,
+    cache: "no-store",
     headers: {
       "Content-Type": "application/json",
-      ...authHeaders(),
+      ...(await authHeaders()),
       ...options?.headers,
     },
   });
-
   if (!res.ok) {
     const body = await res.text();
     throw new ApiError(res.status, body, path);
   }
-
   return res.json() as Promise<T>;
 }
-
+/** RFC 7807 bodies carry a human-readable `detail`; fall back to the raw body */
+function problemDetail(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as { detail?: unknown };
+    if (typeof parsed.detail === "string") return parsed.detail;
+  } catch {
+    /* not JSON */
+  }
+  return body;
+}
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
     public readonly body: string,
     public readonly path: string
   ) {
-    super(`API ${status} on ${path}: ${body}`);
+    super(`API ${status} on ${path}: ${problemDetail(body)}`);
     this.name = "ApiError";
   }
 }
@@ -355,4 +362,20 @@ export interface TimelineEvent {
   kind: string;
   occurredAt: string;
   summary?: string;
+}
+
+// ─── Auth ─────────────────────────────────────────────────────────────────────
+export type Role = "viewer" | "operator" | "approver";
+export interface Me {
+  user: { email: string; role: Role } | null;
+}
+export async function getMe(): Promise<Me> {
+  return apiFetch<Me>("/v1/auth/me");
+}
+export async function logout(): Promise<void> {
+  await apiFetch<{ ok: boolean }>("/v1/auth/logout", { method: "POST", body: "{}" });
+}
+const RANK: Record<Role, number> = { viewer: 0, operator: 1, approver: 2 };
+export function roleAtLeast(have: Role | undefined, need: Role): boolean {
+  return have !== undefined && RANK[have] >= RANK[need];
 }

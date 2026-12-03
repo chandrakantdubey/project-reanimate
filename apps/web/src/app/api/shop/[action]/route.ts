@@ -2,8 +2,11 @@
  * Server-side route to the Reanimate Shop storefront (same origin, no CORS).
  * GET  /api/shop/products  → storefront /products
  * POST /api/shop/checkout  → storefront /checkout (which calls checkout → payment)
+ *
+ * Both need a signed-in user (middleware checks first; checkout re-checks here).
  */
 import type { NextRequest } from "next/server";
+import { sessionFromCookie } from "@/lib/session";
 
 const STOREFRONT_URL = process.env["STOREFRONT_URL"] ?? "http://localhost:3010";
 
@@ -16,6 +19,9 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ action: st
 export async function POST(req: NextRequest, ctx: { params: Promise<{ action: string }> }) {
   const { action } = await ctx.params;
   if (action !== "checkout") return Response.json({ error: "not_found" }, { status: 404 });
+  if (!(await sessionFromCookie(req.headers.get("cookie")))) {
+    return Response.json({ status: "failed", error: "sign_in_required" }, { status: 401 });
+  }
   const body = await req.text();
   if (body.length > 4096) return Response.json({ error: "payload_too_large" }, { status: 413 });
   try {

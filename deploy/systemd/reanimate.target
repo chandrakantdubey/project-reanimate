@@ -1,0 +1,6 @@
+[Unit]
+Description=Reanimate hosted demo (all services)
+Wants=reanimate-infra.service reanimate-api.service reanimate-worker.service reanimate-payment.service reanimate-checkout.service reanimate-storefront.service reanimate-web.service
+
+[Install]
+WantedBy=multi-user.target

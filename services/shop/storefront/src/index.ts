@@ -93,6 +93,6 @@ function readBody(req: import("http").IncomingMessage): Promise<string> {
   });
 }
 
-server.listen(PORT, () => {
+server.listen(PORT, process.env["HOST"] ?? "0.0.0.0", () => {
   logger.info({ port: PORT, checkout_url: CHECKOUT_URL }, "Storefront started");
 });

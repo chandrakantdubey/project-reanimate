@@ -12,6 +12,7 @@ import { registerLabRoutes } from "./routes/lab.js";
 import { registerReplayRoutes } from "./routes/replay.js";
 import { registerProposalRoutes } from "./routes/proposals.js";
 import { registerMetricsRoute } from "./routes/metrics.js";
+import { registerAuthRoutes } from "./routes/auth.js";
 
 export async function buildServer() {
   const config = loadConfig();
@@ -26,6 +27,7 @@ export async function buildServer() {
     requestIdHeader: "x-correlation-id",
     requestIdLogLabel: "correlationId",
     disableRequestLogging: false,
+    trustProxy: config.TRUST_PROXY ? config.TRUST_PROXY.split(",").map((a) => a.trim()) : false,
   });
 
   // Security headers
@@ -45,10 +47,11 @@ export async function buildServer() {
   app.decorate("config", config);
 
   // Plugins
-  await registerAuthPlugin(app, config);
+  await registerAuthPlugin(app, config, pool);
   await registerErrorHandler(app);
 
   // Routes
+  await registerAuthRoutes(app, pool, config);
   await registerHealthRoutes(app, pool);
   await registerAlertRoutes(app, pool, config);
   await registerIncidentRoutes(app, pool);
@@ -75,8 +78,8 @@ async function start() {
   }
 
   try {
-    await app.listen({ port: config.PORT, host: "0.0.0.0" });
-    app.log.info(`Reanimate API running on port ${config.PORT}`);
+    await app.listen({ port: config.PORT, host: config.HOST });
+    app.log.info(`Reanimate API listening on ${config.HOST}:${config.PORT}`);
   } catch (err) {
     app.log.error({ err }, "Failed to start server");
     process.exit(1);

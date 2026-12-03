@@ -1,0 +1,37 @@
+# Reanimate hosted demo. Caddy terminates TLS (Let's Encrypt via HTTP-01 on port 80)
+# and forwards only to the Next.js web app on loopback. The API, shop and telemetry
+# ports are never proxied. Replace the site name if the public IP changes.
+43-205-111-8.sslip.io {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Content-Security-Policy "frame-ancestors 'none'"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+		-X-Powered-By
+	}
+
+	# Defence in depth: these never exist on the web app, but must never be reachable from outside
+	@internal path /internal/* /metrics /healthz /readyz
+	respond @internal 404
+
+	request_body {
+		max_size 1MB
+	}
+
+	reverse_proxy 127.0.0.1:3000 {
+		# Server-sent events on the incident page
+		flush_interval -1
+	}
+
+	log {
+		output file /var/log/caddy/reanimate.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+	}
+}

@@ -5,6 +5,7 @@ import { loadWorkerConfig } from "./config.js";
 import { runInvestigateJob, type InvestigateJobData } from "./jobs/investigate.js";
 import { dispatchPendingOutbox } from "./dispatcher.js";
 import { runLabJob, reconcileLabRuns, type LabJobData } from "./jobs/lab.js";
+import { sweepStalePullRequests } from "./jobs/pr-sweep.js";
 import { runPrJob, type PrJobData } from "./jobs/pr.js";
 import {
   runRemediationJob,
@@ -124,6 +125,10 @@ async function dispatcherLoop() {
   for (;;) {
     if (tick++ % 3 === 0) {
       await reconcileLabRuns(pool, config).catch((err) => logger.error({ err }, "Lab reconciler error"));
+    }
+    // Every ~30 minutes (900 ticks × 2 s), starting shortly after boot
+    if (config.PR_AUTO_CLOSE_HOURS > 0 && tick % 900 === 2) {
+      await sweepStalePullRequests(pool, config).catch((err) => logger.error({ err }, "PR sweep error"));
     }
     try {
       const dispatched = await dispatchPendingOutbox(queues, config);

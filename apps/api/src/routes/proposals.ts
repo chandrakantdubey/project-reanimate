@@ -1,10 +1,15 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Pool } from "@reanimate/core";
 import {
   ApproveProposalRequest,
   RejectProposalRequest,
   CreatePullRequestRequest,
 } from "@reanimate/contracts";
+
+/** Audit identity: the signed-in user's email, or "service" for the API bearer. */
+function actorOf(request: FastifyRequest): string {
+  return request.caller.kind === "anonymous" ? "anonymous" : request.caller.actor;
+}
 
 export async function registerProposalRoutes(
   app: FastifyInstance,
@@ -63,7 +68,7 @@ export async function registerProposalRoutes(
     }
 
     const { proposalVersion, diffHash, baseSha, policyVersion } = body.data;
-    const actorId = "operator"; // MVP: static actor; OIDC provides real identity later
+    const actorId = actorOf(request);
 
     const client = await pool.connect();
     try {
@@ -159,7 +164,7 @@ export async function registerProposalRoutes(
     }
 
     const { proposalVersion, reason } = body.data;
-    const actorId = "operator";
+    const actorId = actorOf(request);
 
     const client = await pool.connect();
     try {
@@ -279,8 +284,8 @@ export async function registerProposalRoutes(
       );
       await client.query(
         `INSERT INTO audit_events (actor, action, entity_type, entity_id, correlation_id, metadata)
-         VALUES ('operator', 'request_pull_request', 'patch_proposal', $1, $2, $3)`,
-        [id, request.id, JSON.stringify({ retry: state === "pr_failed" })]
+         VALUES ($4, 'request_pull_request', 'patch_proposal', $1, $2, $3)`,
+        [id, request.id, JSON.stringify({ retry: state === "pr_failed" }), actorOf(request)]
       );
       await client.query("COMMIT");
     } catch (err) {

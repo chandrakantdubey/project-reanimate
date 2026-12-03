@@ -279,7 +279,7 @@ function readBody(
   });
 }
 
-server.listen(PORT, () => {
+server.listen(PORT, process.env["HOST"] ?? "0.0.0.0", () => {
   logger.info(
     {
       port: PORT,

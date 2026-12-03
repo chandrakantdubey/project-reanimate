@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { UserMenu } from "./UserMenu";
 
 const NAV_ITEMS = [
   { href: "/incidents", label: "Mission Control" },
@@ -73,14 +74,17 @@ export function Nav() {
         })}
       </ul>
 
-      {/* Mode indicator */}
-      <div className="hidden md:flex items-center gap-2 text-xs" style={{ color: "var(--color-text-muted)" }}>
-        <span
-          className="w-1.5 h-1.5 rounded-full"
-          style={{ background: "var(--color-healthy)" }}
-          aria-hidden="true"
-        />
-        Live mode
+      {/* Live indicator + signed-in user */}
+      <div className="flex items-center gap-3">
+        <div className="hidden md:flex items-center gap-2 text-xs" style={{ color: "var(--color-text-muted)" }}>
+          <span
+            className="w-1.5 h-1.5 rounded-full"
+            style={{ background: "var(--color-healthy)" }}
+            aria-hidden="true"
+          />
+          Live mode
+        </div>
+        <UserMenu />
       </div>
     </nav>
   );

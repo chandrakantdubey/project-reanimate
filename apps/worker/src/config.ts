@@ -34,7 +34,11 @@ const ConfigSchema = z.object({
   LLM_API_KEY: optionalString,
   LLM_MODEL: optionalString,
   LLM_MAX_COST_PER_INVESTIGATION_USD: z.coerce.number().default(0.5),
+  /** Rolling 24h cap on prompt+completion tokens across all investigations. 0 disables. */
+  LLM_DAILY_TOKEN_BUDGET: z.coerce.number().int().min(0).default(0),
 
+  /** Hosted demo: close unmerged Reanimate PRs older than this many hours. 0 disables. */
+  PR_AUTO_CLOSE_HOURS: z.coerce.number().min(0).default(0),
   REMEDIATION_POLICY_VERSION: z.string().default("v1"),
 
   /** Service topology used to widen evidence collection: "caller:callee,..." */

@@ -1,0 +1,8 @@
+[Unit]
+Description=Reanimate daily PostgreSQL backup
+After=reanimate-infra.service
+Requires=reanimate-infra.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /opt/reanimate/deploy/backup.sh

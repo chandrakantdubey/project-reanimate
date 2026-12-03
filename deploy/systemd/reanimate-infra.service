@@ -1,0 +1,17 @@
+[Unit]
+Description=Reanimate infrastructure (Postgres, Redis, telemetry) via docker compose
+After=docker.service network-online.target
+Requires=docker.service
+PartOf=reanimate.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=true
+WorkingDirectory=/opt/reanimate
+ExecStartPre=/usr/bin/sudo -u reanimate bash packages/infra/setup-alertmanager-secret.sh
+ExecStart=/usr/bin/docker compose -f packages/infra/docker-compose.yml up -d --wait
+ExecStop=/usr/bin/docker compose -f packages/infra/docker-compose.yml stop
+TimeoutStartSec=300
+
+[Install]
+WantedBy=reanimate.target

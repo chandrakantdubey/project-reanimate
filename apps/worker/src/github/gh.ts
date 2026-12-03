@@ -213,6 +213,21 @@ export async function ensureLabel(repo: string, label: string, color: string, de
   }
 }
 
+export async function getPrState(repo: string, number: number): Promise<{ state: string; mergedAt: string | null }> {
+  assertRepo(repo);
+  if (!Number.isInteger(number) || number <= 0) throw new Error(`Invalid PR number: ${number}`);
+  return ghJson<{ state: string; mergedAt: string | null }>([
+    "pr", "view", String(number), "--repo", repo, "--json", "state,mergedAt",
+  ]);
+}
+
+/** Close an unmerged PR and delete its head branch. Never merges. */
+export async function closePr(repo: string, number: number, comment: string): Promise<void> {
+  assertRepo(repo);
+  if (!Number.isInteger(number) || number <= 0) throw new Error(`Invalid PR number: ${number}`);
+  await gh(["pr", "close", String(number), "--repo", repo, "--comment", comment, "--delete-branch"], 30_000);
+}
+
 // ─── helpers ─────────────────────────────────────────────────────────────────
 
 async function withBodyFile<T>(body: string, fn: (path: string) => Promise<T>): Promise<T> {

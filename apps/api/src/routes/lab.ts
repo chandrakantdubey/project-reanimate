@@ -100,6 +100,25 @@ export async function registerLabRoutes(
         });
       }
 
+      // Hosted-demo abuse limit: signed-in users share a rolling 24h run budget.
+      // The service bearer (operator scripts) is exempt but its runs still count.
+      const cap = config.LAB_MAX_RUNS_PER_DAY;
+      if (cap > 0 && request.caller.kind === "user") {
+        const recent = await client.query<{ n: string }>(
+          `SELECT count(*)::text AS n FROM lab_runs
+           WHERE environment = 'demo' AND created_at > now() - interval '24 hours'`
+        );
+        if (Number(recent.rows[0]?.n ?? 0) >= cap) {
+          await client.query("ROLLBACK");
+          return reply.status(429).send({
+            type: "https://reanimate.dev/errors/rate-limited",
+            title: "Too Many Requests",
+            status: 429,
+            detail: `The demo lab allows ${cap} runs per 24 hours and that budget is used up. Public replays remain available.`,
+            traceId: request.id,
+          });
+        }
+      }
       // Create the lab run
       const runResult = await client.query(
         `INSERT INTO lab_runs

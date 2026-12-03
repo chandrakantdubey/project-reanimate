@@ -392,6 +392,24 @@ export async function runInvestigateJob(
   );
 
   const inputHash = createHash("sha256").update(prompt).digest("hex");
+  // Hosted-demo cost limit: stop before calling the model once the daily budget is spent
+  if (config.LLM_DAILY_TOKEN_BUDGET > 0) {
+    const used = await pool.query<{ n: string }>(
+      `SELECT COALESCE(SUM(COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0)), 0)::text AS n
+       FROM investigations WHERE created_at > now() - interval '24 hours'`
+    );
+    const spent = Number(used.rows[0]?.n ?? 0);
+    if (spent >= config.LLM_DAILY_TOKEN_BUDGET) {
+      const reason = `Daily model token budget reached (${spent} of ${config.LLM_DAILY_TOKEN_BUDGET} tokens in the last 24 hours)`;
+      await pool.query(
+        `UPDATE investigations SET state = 'failed', failure_reason = $2, completed_at = now(), updated_at = now() WHERE id = $1`,
+        [investigationId, reason]
+      );
+      await appendIncidentEvent(pool, incidentId, { kind: "investigation_failed", summary: reason, metadata: { investigationId } });
+      logger.warn({ investigationId, spent }, "LLM daily token budget reached");
+      return;
+    }
+  }
 
   let llmResult;
   let lastError: string | null = null;

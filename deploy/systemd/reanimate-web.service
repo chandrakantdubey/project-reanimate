@@ -1,0 +1,42 @@
+[Unit]
+Description=Reanimate web UI
+After=network-online.target reanimate-infra.service
+Wants=network-online.target
+Requires=reanimate-infra.service
+PartOf=reanimate.target
+
+[Service]
+Type=simple
+User=reanimate
+Group=reanimate
+WorkingDirectory=/opt/reanimate/apps/web
+Environment=NODE_ENV=production
+Environment=HOME=/var/lib/reanimate
+Environment=HOST=127.0.0.1
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000
+Restart=on-failure
+RestartSec=3
+MemoryMax=768M
+
+# Hardening: no privilege gain, read-only system, writable app dir and state dir only
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ReadWritePaths=/opt/reanimate /var/lib/reanimate
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=reanimate.target
