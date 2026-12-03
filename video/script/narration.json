@@ -1,0 +1,42 @@
+[
+ {
+  "id": "01-hook",
+  "text": "At three in the morning, an alert says checkout is failing. It doesn't say why. The clues are scattered across dashboards, logs, traces, and git history. Reanimate stitches them into one body of evidence, and brings the service back to life, safely."
+ },
+ {
+  "id": "02-lab",
+  "text": "In the Incident Lab, I break the demo shop on purpose. This fault commits a real config change that cuts checkout's payment deadline from eight hundred to one hundred milliseconds. Real traffic starts failing, and Prometheus fires a real alert."
+ },
+ {
+  "id": "03-diagnosis",
+  "text": "Reanimate opens an incident, collects metrics, logs, traces and deployment diffs in code, and asks the model for a diagnosis. The model may only cite evidence from this investigation. It blames the deadline change: payment still answers in three hundred milliseconds, so checkout gives up first."
+ },
+ {
+  "id": "04-reasoning",
+  "text": "It also shows its reasoning: a timeline of what changed, and the other causes it checked and ruled out, each with the deciding numbers. Every citation jumps to its evidence. One model call, about eight thousand tokens."
+ },
+ {
+  "id": "05-fix",
+  "text": "Only a configuration regression gets a patch. I request a verified fix. The value from the previous deployed revision is restored and tested in a sandbox with no credentials. The old value must fail an independent test, and the new value must pass."
+ },
+ {
+  "id": "06-approve",
+  "text": "My approval binds to the exact diff hash, base commit and policy version. Opening the pull request is a separate click, and it stays a draft. Reanimate never merges or deploys anything by itself."
+ },
+ {
+  "id": "07-alive",
+  "text": "When the run ends, the lab rolls the fault back. The alert clears, and the service is alive again."
+ },
+ {
+  "id": "08-replay-b",
+  "text": "Same symptoms, different cause. Here the payment service itself slowed down. Reanimate blames payment, notes that nothing was deployed, and refuses to patch checkout, because that would be wrong. When evidence is missing, it says so instead of guessing."
+ },
+ {
+  "id": "09-kiro",
+  "text": "I built it with Kiro. Eight specs, from foundation to the hosted demo. Steering rules that keep the investigation blind. Hooks that typecheck on save and block commits containing secrets. And two custom agents. The security reviewer found a remote code execution bug in my framework version the day before launch. The auditor also runs from Kiro CLI."
+ },
+ {
+  "id": "10-close",
+  "text": "Reanimate. From production alert, to verified fix. Watch the replays, or break the shop yourself."
+ }
+]

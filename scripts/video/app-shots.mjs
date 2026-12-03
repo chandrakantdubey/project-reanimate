@@ -143,6 +143,25 @@ const SHOTS = {
     await h.scroll(900, 3000);
     await h.pause(1500);
   },
+  /** Paced to the narration: ~17 s each */
+  async "landing-long"(h) {
+    await h.go("/", "h1");
+    await h.pause(5000);
+    await h.scroll(650, 4500);
+    await h.pause(2500);
+    await h.scroll(700, 4000);
+    await h.pause(2000);
+  },
+  async "replay-b-long"(h) {
+    await h.go("/replay/scenario-b", "h1");
+    await h.pause(3500);
+    await h.scroll(420, 2500);
+    await h.pause(3500);
+    await h.scroll(900, 4500);
+    await h.pause(1500);
+    await h.scroll(700, 3000);
+    await h.pause(1500);
+  },
   async "mission-control"(h) {
     await login(h);
     await h.go("/incidents", "h1");
@@ -217,6 +236,25 @@ const SHOTS = {
     await page.goto(incidentUrl);
     await waitText("It's alive", 240_000, true);
     h.mark("alive");
+    await h.pause(4000);
+  },
+  /** After live-flow: the opened PR on the proposal page, then the recovered incident */
+  async finish(h) {
+    const { page } = h;
+    await page.goto(process.env.VIDEO_PROPOSAL_URL);
+    await page.getByText("DRAFT PULL REQUEST").first().waitFor({ timeout: 30_000 });
+    h.mark("pr");
+    await h.pause(1200);
+    await h.point(page.locator('a[href*="/pull/"]').first());
+    await h.pause(4000);
+    await page.goto(process.env.VIDEO_INCIDENT_URL);
+    for (let i = 0; i < 60 && !(await page.getByText("It's alive").first().isVisible().catch(() => false)); i++) {
+      await page.waitForTimeout(5000);
+      await page.reload();
+    }
+    h.mark("alive");
+    await h.pause(1500);
+    await h.point(page.getByText("Service alive again").first());
     await h.pause(4000);
   },
   async lab(h) {
