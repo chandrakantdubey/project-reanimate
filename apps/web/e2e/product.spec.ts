@@ -2,6 +2,30 @@ import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
+import { execFileSync } from "child_process";
+import { randomBytes } from "crypto";
+
+/** A throwaway approver created with the real user CLI (needs DATABASE_URL, i.e. the local stack) */
+function createE2eUser(): { email: string; password: string } {
+  const email = `e2e-${randomBytes(4).toString("hex")}@test.local`;
+  const out = execFileSync("node", ["dist/cli/user.js", "add", email, "approver"], {
+    cwd: resolve(process.cwd(), "../api"),
+    encoding: "utf-8",
+  });
+  const password = /password: (\S+)/.exec(out)?.[1];
+  if (!password) throw new Error(`user CLI gave no password: ${out}`);
+  return { email, password };
+}
+function removeE2eUser(email: string) {
+  execFileSync("node", ["dist/cli/user.js", "remove", email], { cwd: resolve(process.cwd(), "../api") });
+}
+async function signIn(page: Page, user: { email: string; password: string }) {
+  await page.goto("/login");
+  await page.locator("input[name=email]").fill(user.email);
+  await page.locator("input[name=password]").fill(user.password);
+  await page.locator("button[type=submit]").click();
+  await expect(page).toHaveURL(/\/incidents/);
+}
 
 /** Fail on serious/critical WCAG A/AA violations */
 async function expectAccessible(page: Page) {
@@ -45,6 +69,23 @@ test.describe("public surfaces", () => {
     await expectAccessible(page);
   });
 
+  test("private pages send anonymous visitors to sign in", async ({ page, request }) => {
+    await page.goto("/incidents");
+    await expect(page).toHaveURL(/\/login\?next=%2Fincidents/);
+    await expect(page.getByRole("heading", { name: "Sign in to Reanimate" })).toBeVisible();
+    await expectAccessible(page);
+    await expectNoHorizontalOverflow(page);
+    expect((await request.get("/api/reanimate/incidents")).status()).toBe(401);
+    expect((await request.post("/api/shop/checkout", { data: {} })).status()).toBe(401);
+  });
+  test("a wrong password shows an error and stays on the sign-in page", async ({ page }) => {
+    await page.goto("/login");
+    await page.locator("input[name=email]").fill("nobody@test.local");
+    await page.locator("input[name=password]").fill("wrong-password");
+    await page.locator("button[type=submit]").click();
+    await expect(page.getByRole("alert").filter({ hasText: /incorrect|too many/i })).toBeVisible();
+    await expect(page).toHaveURL(/\/login/);
+  });
   test("replay API rejects writes", async ({ request }) => {
     const res = await request.post("/api/reanimate/replay/incidents/scenario-a", { data: {} });
     expect([404, 405]).toContain(res.status());
@@ -52,6 +93,23 @@ test.describe("public surfaces", () => {
 });
 
 test.describe("live product", () => {
+  let user: { email: string; password: string };
+  test.beforeAll(() => {
+    user = createE2eUser();
+  });
+  test.afterAll(() => {
+    removeE2eUser(user.email);
+  });
+  test.beforeEach(async ({ page }) => {
+    await signIn(page, user);
+  });
+  test("signed-in user sees their role and can sign out", async ({ page }) => {
+    await expect(page.getByRole("navigation", { name: "Main navigation" })).toContainText("approver");
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/login/);
+    await page.goto("/incidents");
+    await expect(page).toHaveURL(/\/login/);
+  });
   test("Mission Control lists persisted incidents with integration health", async ({ page }) => {
     await page.goto("/incidents");
     await expect(page.getByRole("heading", { name: "Mission Control" })).toBeVisible();
