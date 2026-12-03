@@ -1,0 +1,54 @@
+{
+  "scenario": "b",
+  "startedAt": "2026-12-03T11:12:54.103Z",
+  "steps": [
+    {
+      "at": "2026-12-03T11:12:54.207Z",
+      "name": "lab run started",
+      "runId": "4039ca53-04f4-4f87-981e-d30c74ac26eb"
+    },
+    {
+      "at": "2026-12-03T11:14:14.438Z",
+      "name": "incident detected",
+      "incidentId": "5fe47ef7-5204-4093-b191-f3fb8553a2f3",
+      "secondsSinceStart": 80,
+      "traffic": {
+        "sent": 389,
+        "ok": 99,
+        "failed": 286
+      }
+    },
+    {
+      "at": "2026-12-03T11:14:44.506Z",
+      "name": "investigation complete",
+      "investigationId": "eb3c231a-14ff-4273-bb74-b99d5be619be",
+      "state": "hypothesis_ready",
+      "model": "api.ai.kodekloud.com/gpt-6-luna",
+      "modelCalls": 2,
+      "tokens": 9113,
+      "evidence": 15,
+      "confidence": "high",
+      "hypothesis": "Checkout aborts payment calls when its client deadline expires, returning 504s: the active timeout was raised to 800ms, but payment processing reached 1500ms and p95 reached 1.92s; checkout logs show deadline-exceeded calls at both 800ms and 100ms."
+    },
+    {
+      "at": "2026-12-03T11:14:44.507Z",
+      "name": "evaluation",
+      "expected": "downstream",
+      "classified": "downstream",
+      "match": true
+    },
+    {
+      "at": "2026-12-03T11:14:47.529Z",
+      "name": "lab reset to baseline"
+    },
+    {
+      "at": "2026-12-03T11:16:17.639Z",
+      "name": "incident resolved by Alertmanager"
+    }
+  ],
+  "incidentId": "5fe47ef7-5204-4093-b191-f3fb8553a2f3",
+  "investigationId": "eb3c231a-14ff-4273-bb74-b99d5be619be",
+  "expected": "downstream",
+  "classified": "downstream",
+  "finishedAt": "2026-12-03T11:16:17.639Z"
+}
