@@ -1,0 +1,62 @@
+{
+  "scenario": "b",
+  "startedAt": "2026-12-03T12:35:20.331Z",
+  "steps": [
+    {
+      "at": "2026-12-03T12:35:20.436Z",
+      "name": "lab run started",
+      "runId": "2ee33cbc-548a-4610-9141-74d53961ca71"
+    },
+    {
+      "at": "2026-12-03T12:36:40.665Z",
+      "name": "incident detected",
+      "incidentId": "38e27323-6e69-4e47-a09c-afd6a0c02cce",
+      "secondsSinceStart": 80,
+      "traffic": {
+        "sent": 389,
+        "ok": 99,
+        "failed": 286
+      }
+    },
+    {
+      "at": "2026-12-03T12:37:15.740Z",
+      "name": "investigation complete",
+      "investigationId": "ec32c29a-43ee-4b8b-98f5-d8bcc08e26f4",
+      "state": "hypothesis_ready",
+      "model": "api.ai.kodekloud.com/gpt-6-luna",
+      "modelCalls": 1,
+      "tokens": 8476,
+      "evidence": 14,
+      "confidence": "high",
+      "hypothesis": "Most likely, payment processing latency rose to about 1500 ms while checkout's payment deadline was 800 ms, so checkout aborted calls and returned 504s. Payment logs show 298 calls completing after disconnect at 1500 ms; checkout logs and traces show failures at the 800 ms deadline, and the error ratio reached 1."
+    },
+    {
+      "at": "2026-12-03T12:37:18.767Z",
+      "name": "remediation withheld",
+      "reason": "Top hypothesis does not cite a deployment as supporting evidence"
+    },
+    {
+      "at": "2026-12-03T12:37:18.767Z",
+      "name": "evaluation",
+      "expected": "downstream",
+      "classified": "downstream",
+      "match": true
+    },
+    {
+      "at": "2026-12-03T12:37:21.806Z",
+      "name": "lab reset to baseline"
+    },
+    {
+      "at": "2026-12-03T12:38:41.894Z",
+      "name": "incident resolved by Alertmanager"
+    }
+  ],
+  "incidentId": "38e27323-6e69-4e47-a09c-afd6a0c02cce",
+  "investigationId": "ec32c29a-43ee-4b8b-98f5-d8bcc08e26f4",
+  "remediation": {
+    "withheld": "Top hypothesis does not cite a deployment as supporting evidence"
+  },
+  "expected": "downstream",
+  "classified": "downstream",
+  "finishedAt": "2026-12-03T12:38:41.894Z"
+}

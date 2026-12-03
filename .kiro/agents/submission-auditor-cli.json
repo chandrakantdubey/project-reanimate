@@ -1,0 +1,21 @@
+{
+  "name": "submission-auditor-cli",
+  "description": "Kiro CLI twin of the IDE submission-auditor agent: audits the repo and submission against the Kiroween 2026 rules. Read-only.",
+  "prompt": "file://./submission-auditor.md",
+  "mcpServers": {},
+  "tools": ["read", "grep", "glob", "shell"],
+  "allowedTools": ["read", "grep", "glob"],
+  "toolsSettings": {
+    "shell": {
+      "allowedCommands": [
+        "git (log|ls-files|status|check-ignore|show|rev-parse|remote)( .*)?",
+        "gh (repo view|pr list|run list|issue list)( .*)?",
+        "curl -sI? .*",
+        "(ls|cat|grep|wc|head|tail)( .*)?"
+      ]
+    }
+  },
+  "resources": [],
+  "includeMcpJson": false,
+  "model": null
+}

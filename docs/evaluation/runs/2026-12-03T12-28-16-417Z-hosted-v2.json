@@ -1,0 +1,54 @@
+{
+  "scenario": "b",
+  "startedAt": "2026-12-03T12:28:16.417Z",
+  "steps": [
+    {
+      "at": "2026-12-03T12:28:16.522Z",
+      "name": "lab run started",
+      "runId": "936ddd2c-029d-450b-947e-76210a7e21c6"
+    },
+    {
+      "at": "2026-12-03T12:29:41.772Z",
+      "name": "incident detected",
+      "incidentId": "0f4ae03f-7ba4-46f3-9e67-8ab34b1161e7",
+      "secondsSinceStart": 85,
+      "traffic": {
+        "sent": 404,
+        "ok": 99,
+        "failed": 301
+      }
+    },
+    {
+      "at": "2026-12-03T12:30:06.823Z",
+      "name": "investigation complete",
+      "investigationId": "e3d88909-2228-41b6-8cc7-3ee8bfa44de6",
+      "state": "hypothesis_ready",
+      "model": "api.ai.kodekloud.com/gpt-6-luna",
+      "modelCalls": 1,
+      "tokens": 7558,
+      "evidence": 15,
+      "confidence": "high",
+      "hypothesis": "Payment-side latency is the most likely proximate cause: payment latency was updated from 300 ms to 1500 ms and its p95 rose from about 0.34 s to 1.93 s, exceeding checkout's active 800 ms deadline. Checkout consequently aborted calls and returned 504s."
+    },
+    {
+      "at": "2026-12-03T12:30:06.823Z",
+      "name": "evaluation",
+      "expected": "downstream",
+      "classified": "downstream",
+      "match": true
+    },
+    {
+      "at": "2026-12-03T12:30:12.859Z",
+      "name": "lab reset to baseline"
+    },
+    {
+      "at": "2026-12-03T12:31:42.967Z",
+      "name": "incident resolved by Alertmanager"
+    }
+  ],
+  "incidentId": "0f4ae03f-7ba4-46f3-9e67-8ab34b1161e7",
+  "investigationId": "e3d88909-2228-41b6-8cc7-3ee8bfa44de6",
+  "expected": "downstream",
+  "classified": "downstream",
+  "finishedAt": "2026-12-03T12:31:42.968Z"
+}

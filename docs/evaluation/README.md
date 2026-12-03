@@ -99,3 +99,25 @@ node scripts/scenario.mjs b --remediate --expect downstream
 node scripts/scenario.mjs a --remediate --no-reset --expect client_config   # then merge the PR and reset from /lab
 cd apps/worker && node dist/llm/eval.js <investigationId>=client_config <investigationId>=downstream --models gpt-6-luna,<other>
 ```
+
+## Runs on 3 Dec 2026: hosted demo and richer prompt
+
+The prompt now includes bounded, secret-masked data excerpts (downsampled metric series, the most
+telling log lines, the slowest or failing trace spans) and asks for an evidence-cited timeline and
+a list of ruled-out causes; citations in both are validated like hypothesis citations. Runs before
+the change are marked "summary prompt". Time to diagnosis is measured by the scenario runner from
+the incident appearing to the investigation completing.
+
+| Record | Where | Prompt | Fault | Classified | Fault → incident | → diagnosis | Model calls | Tokens | Outcome |
+|---|---|---|---|---|---|---|---|---|---|
+| [11-08 hosted](runs/2026-12-03T11-08-12-540Z-hosted.json) | EC2 | summary | A | client_config ✓ | 85 s | 5 s | 1 | 3,234 | verified fix, [PR #10](https://github.com/chandrakantdubey/reanimate-shop-workload/pull/10) |
+| [11-12 hosted](runs/2026-12-03T11-12-54-103Z-hosted.json) | EC2 | summary | B | downstream ✓ | 80 s | 30 s | 2 | 9,113 | no patch requested (first answer failed validation, repaired on retry) |
+| [11-53 excerpt-a](runs/2026-12-03T11-53-46-015Z-excerpt-a.json) | local | excerpts | A | client_config ✓ | 81 s | 35 s | 1 | 7,932 | no fix requested |
+| [11-57 excerpt-b](runs/2026-12-03T11-57-27-155Z-excerpt-b.json) | local | excerpts | B | downstream ✓ | 75 s | 30 s | 1 | 7,472 | no fix requested |
+| [12-21 hosted-v2](runs/2026-12-03T12-21-23-298Z-hosted-v2.json) | EC2 | excerpts | A | client_config ✓ | 85 s | 25 s | 1 | 7,613 | verified fix, [PR #12](https://github.com/chandrakantdubey/reanimate-shop-workload/pull/12); public Replay A |
+| [12-28 hosted-v2](runs/2026-12-03T12-28-16-417Z-hosted-v2.json) | EC2 | excerpts | B | downstream ✓ | 85 s | 25 s | 1 | 7,558 | no fix requested (A's logs were still inside the 10-minute log window) |
+| [12-35 hosted-v2-replay](runs/2026-12-03T12-35-20-331Z-hosted-v2-replay.json) | EC2 | excerpts | B | downstream ✓ | 80 s | 35 s | 1 | 8,476 | remediation withheld: "Top hypothesis does not cite a deployment"; public Replay B |
+
+With excerpts every run used one model call of 7.5–8.5k tokens (about 3.1k in, 4.4–5.3k out),
+against 3–4k with summaries only. All seven runs were classified correctly. This is still two fault
+types on one workload.
