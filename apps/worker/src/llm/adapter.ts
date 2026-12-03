@@ -16,6 +16,8 @@ export interface EvidenceSummary {
   source: string;
   summary: string;
   reference: Record<string, string>;
+  /** Bounded, secret-masked sample of the underlying data (see excerpt.ts) */
+  excerpt?: string | undefined;
 }
 
 /**
@@ -36,7 +38,8 @@ export function buildInvestigationPrompt(
   const evidence = evidenceSummaries
     .map(
       (e) =>
-        `ID: ${e.id}\n   Kind: ${e.kind} | Source: ${e.source}\n   Reference: ${JSON.stringify(e.reference)}\n   Summary: ${e.summary}`
+        `ID: ${e.id}\n   Kind: ${e.kind} | Source: ${e.source}\n   Reference: ${JSON.stringify(e.reference)}\n   Summary: ${e.summary}` +
+        (e.excerpt ? `\n   Data excerpt:\n${e.excerpt.split("\n").map((l) => `     ${l}`).join("\n")}` : "")
     )
     .join("\n\n");
 
@@ -65,19 +68,30 @@ METHOD
    the metrics; give evidence that contradicts each hypothesis equal weight.
 4. Evidence gaps (kind "gap") are evidence: a gap saying no deployment occurred is a
    negative signal; a gap saying a source was unavailable limits what you can conclude.
-5. If the evidence cannot distinguish between competing causes, return
+5. Read the data excerpts, not only the summaries: check the numbers yourself and say
+   when an excerpt disagrees with its summary.
+6. Build a timeline of what changed and when, then explain why each other plausible
+   cause is ruled out (or why it cannot be ruled out) with the evidence that decides it.
+7. If the evidence cannot distinguish between competing causes, return
    insufficient_evidence instead of guessing.
 
 OUTPUT: a single JSON object, no prose, no markdown. Either
 {"outcome":"hypotheses","hypotheses":[{"summary":string,"confidence":"low"|"medium"|"high",
  "supportingEvidenceIds":[id...],"contradictingEvidenceIds":[id...],"alternatives":[string...],
- "validationPlan":[string...]}],"limitations":[string...]}
+ "validationPlan":[string...]}],"limitations":[string...],"analysis":ANALYSIS}
 or
-{"outcome":"insufficient_evidence","missingSources":[string...],"nextActions":[string...],"limitations":[string...]}
+{"outcome":"insufficient_evidence","missingSources":[string...],"nextActions":[string...],"limitations":[string...],"analysis":ANALYSIS}
+where ANALYSIS is
+{"timeline":[{"at":"HH:MM:SS UTC or relative time","event":string,"evidenceIds":[id...]}],
+ "ruledOut":[{"cause":string,"reason":string,"evidenceIds":[id...]}]}
 Rank hypotheses most likely first (at most 3). Cite only the UUIDs shown after "ID:";
 trace IDs, commit SHAs and other identifiers inside summaries are not evidence IDs. Each
-summary (under 500 characters) must name the mechanism and the specific values that support it.
-Keep alternatives and validation steps to one short sentence each.`;
+summary (under 600 characters) must name the mechanism and the specific values that support it.
+Timeline: 3 to 8 entries in time order, each under 250 characters, each citing evidence.
+ruledOut: 2 to 5 other causes an engineer would consider (for example a deployment,
+a downstream slowdown, a client limit, resource exhaustion, a traffic change), each with
+the deciding values in under 350 characters. Keep alternatives and validation steps to one
+sentence each.`;
 }
 
 /** Call the configured LLM endpoint (any OpenAI-compatible API) */
@@ -114,10 +128,10 @@ export async function callLLM(
         },
         { role: "user", content: prompt },
       ],
-      max_tokens: 4000,
+      max_tokens: 6000,
       temperature: 0.1,
     }),
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(90_000),
   });
 
   if (response.status === 429) {
@@ -144,7 +158,7 @@ export async function callLLM(
   const choice = data.choices[0];
   const content = choice?.message?.content ?? "";
   if (choice?.finish_reason === "length") {
-    throw fail("Response truncated at the output token limit. Answer again with at most 3 hypotheses and summaries under 400 characters.");
+    throw fail("Response truncated at the output token limit. Answer again with at most 3 hypotheses, summaries under 400 characters and at most 5 timeline and 3 ruledOut entries.");
   }
   let parsed: unknown;
   try {
@@ -197,6 +211,16 @@ export function validateHypothesisResponse(
 ): z.infer<typeof ModelHypothesisResponse> {
   const parsed = ModelHypothesisResponse.parse(raw);
 
+  // Every citation, in hypotheses and in the timeline/ruled-out analysis, must be real
+  const cited: string[] = [
+    ...(parsed.analysis?.timeline ?? []).flatMap((t) => t.evidenceIds),
+    ...(parsed.analysis?.ruledOut ?? []).flatMap((r) => r.evidenceIds),
+  ];
+  for (const id of cited) {
+    if (!validEvidenceIds.has(id)) {
+      throw new Error(`Model analysis cited non-existent evidence ID: ${id}. Cite only IDs shown after "ID:".`);
+    }
+  }
   if (parsed.outcome === "hypotheses" && parsed.hypotheses) {
     for (const h of parsed.hypotheses) {
       for (const id of [

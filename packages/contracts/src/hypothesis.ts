@@ -46,6 +46,31 @@ export const InvestigationOutcome = z.discriminatedUnion("outcome", [
 ]);
 export type InvestigationOutcome = z.infer<typeof InvestigationOutcome>;
 
+/** Evidence-cited reasoning shown next to the hypotheses: what happened when, and what was excluded */
+export const InvestigationAnalysis = z.object({
+  timeline: z
+    .array(
+      z.object({
+        at: z.string().max(60).optional(),
+        event: z.string().max(400),
+        evidenceIds: z.array(z.string()).max(10),
+      })
+    )
+    .max(10)
+    .default([]),
+  ruledOut: z
+    .array(
+      z.object({
+        cause: z.string().max(200),
+        reason: z.string().max(600),
+        evidenceIds: z.array(z.string()).max(10),
+      })
+    )
+    .max(6)
+    .default([]),
+});
+export type InvestigationAnalysis = z.infer<typeof InvestigationAnalysis>;
+
 /** Raw model response schema (what the LLM must return) */
 export const ModelHypothesisResponse = z.object({
   outcome: z.enum(["hypotheses", "insufficient_evidence"]),
@@ -64,5 +89,6 @@ export const ModelHypothesisResponse = z.object({
   missingSources: z.array(z.string()).optional(),
   nextActions: z.array(z.string().max(500)).optional(),
   limitations: z.array(z.string().max(500)).optional(),
+  analysis: InvestigationAnalysis.optional(),
 });
 export type ModelHypothesisResponse = z.infer<typeof ModelHypothesisResponse>;

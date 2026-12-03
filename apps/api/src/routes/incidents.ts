@@ -293,7 +293,7 @@ export async function registerIncidentRoutes(
     const inv = await pool.query(
       `SELECT id, incident_id, state, attempt, model, input_hash, prompt_tokens,
               completion_tokens, model_call_count, failure_reason, started_at, completed_at,
-              created_at, updated_at
+              created_at, updated_at, model_output->'analysis' AS analysis
        FROM investigations WHERE id = $1`,
       [id]
     );
@@ -330,6 +330,8 @@ export async function registerIncidentRoutes(
 
     return reply.status(200).send({
       investigation: rowToInvestigation(inv.rows[0]),
+      // Model reasoning (timeline, ruled-out causes); schema-validated with checked citations
+      analysis: inv.rows[0].analysis ?? null,
       evidence: evidence.rows.map(rowToEvidence),
       hypotheses: hypotheses.rows.map(rowToHypothesis),
       proposals: proposals.rows.map((r) => ({

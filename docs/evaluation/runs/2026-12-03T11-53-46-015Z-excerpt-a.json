@@ -1,0 +1,54 @@
+{
+  "scenario": "a",
+  "startedAt": "2026-12-03T11:53:46.015Z",
+  "steps": [
+    {
+      "at": "2026-12-03T11:53:46.176Z",
+      "name": "lab run started",
+      "runId": "87d77f8d-c472-4d57-8370-9e75768638f7"
+    },
+    {
+      "at": "2026-12-03T11:55:06.677Z",
+      "name": "incident detected",
+      "incidentId": "54216824-11f2-41b5-9329-d6439d1be69c",
+      "secondsSinceStart": 81,
+      "traffic": {
+        "sent": 374,
+        "ok": 120,
+        "failed": 253
+      }
+    },
+    {
+      "at": "2026-12-03T11:55:41.829Z",
+      "name": "investigation complete",
+      "investigationId": "7abcfd2d-cfa5-45b9-afca-85a72e57e48d",
+      "state": "hypothesis_ready",
+      "model": "api.ai.kodekloud.com/gpt-6-luna",
+      "modelCalls": 1,
+      "tokens": 7932,
+      "evidence": 14,
+      "confidence": "high",
+      "hypothesis": "Checkout’s payment deadline was reduced from 800ms to 100ms at 11:54:13 while payment processing took about 300ms (server p95 about 346ms). Calls consequently aborted at 100–103ms, producing 504s while payment completed after the caller disconnected. The payment latency update to 300ms may have contributed, but the timeout reduction is the clearest directly evidenced trigger."
+    },
+    {
+      "at": "2026-12-03T11:55:41.829Z",
+      "name": "evaluation",
+      "expected": "client_config",
+      "classified": "client_config",
+      "match": true
+    },
+    {
+      "at": "2026-12-03T11:55:47.904Z",
+      "name": "lab reset to baseline"
+    },
+    {
+      "at": "2026-12-03T11:57:08.045Z",
+      "name": "incident resolved by Alertmanager"
+    }
+  ],
+  "incidentId": "54216824-11f2-41b5-9329-d6439d1be69c",
+  "investigationId": "7abcfd2d-cfa5-45b9-afca-85a72e57e48d",
+  "expected": "client_config",
+  "classified": "client_config",
+  "finishedAt": "2026-12-03T11:57:08.046Z"
+}

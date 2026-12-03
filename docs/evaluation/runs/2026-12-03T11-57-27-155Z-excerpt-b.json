@@ -1,0 +1,54 @@
+{
+  "scenario": "b",
+  "startedAt": "2026-12-03T11:57:27.155Z",
+  "steps": [
+    {
+      "at": "2026-12-03T11:57:27.218Z",
+      "name": "lab run started",
+      "runId": "963c1a99-130f-4aac-bc8d-5a0c34daefe1"
+    },
+    {
+      "at": "2026-12-03T11:58:42.595Z",
+      "name": "incident detected",
+      "incidentId": "74be6332-b027-4346-bc49-b603c4fa8943",
+      "secondsSinceStart": 75,
+      "traffic": {
+        "sent": 359,
+        "ok": 99,
+        "failed": 256
+      }
+    },
+    {
+      "at": "2026-12-03T11:59:12.680Z",
+      "name": "investigation complete",
+      "investigationId": "0d1e3788-fe24-4a79-b7c4-183d88c272e2",
+      "state": "hypothesis_ready",
+      "model": "api.ai.kodekloud.com/gpt-6-luna",
+      "modelCalls": 1,
+      "tokens": 7472,
+      "evidence": 15,
+      "confidence": "high",
+      "hypothesis": "Most likely, payment processing slowed and exceeded checkout’s 800 ms deadline: payment p95 rose to 1.93–1.94 s and logs show 1,500 ms processing, while checkout recorded 504s at 801–803 ms. Caller disconnects and payment-deadline errors fit this mechanism."
+    },
+    {
+      "at": "2026-12-03T11:59:12.680Z",
+      "name": "evaluation",
+      "expected": "downstream",
+      "classified": "downstream",
+      "match": true
+    },
+    {
+      "at": "2026-12-03T11:59:18.735Z",
+      "name": "lab reset to baseline"
+    },
+    {
+      "at": "2026-12-03T12:00:38.893Z",
+      "name": "incident resolved by Alertmanager"
+    }
+  ],
+  "incidentId": "74be6332-b027-4346-bc49-b603c4fa8943",
+  "investigationId": "0d1e3788-fe24-4a79-b7c4-183d88c272e2",
+  "expected": "downstream",
+  "classified": "downstream",
+  "finishedAt": "2026-12-03T12:00:38.894Z"
+}

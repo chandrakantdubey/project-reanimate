@@ -10,6 +10,7 @@ import { collectLokiEvidence } from "../evidence/loki.js";
 import { collectTempoEvidence } from "../evidence/tempo.js";
 import { buildInvestigationPrompt, callLLM, validateHypothesisResponse } from "../llm/adapter.js";
 import { dailyTokenBudget } from "./budget.js";
+import { evidenceExcerpt } from "../llm/excerpt.js";
 
 const logger = pino({ name: "worker:investigate" });
 
@@ -92,6 +93,7 @@ export async function runInvestigateJob(
     source: string;
     summary: string;
     reference: Record<string, string>;
+    excerpt?: string | undefined;
   }> = [];
 
   try {
@@ -138,6 +140,7 @@ export async function runInvestigateJob(
           source: ev.source,
           summary: ev.summary,
           reference: ev.reference as Record<string, string>,
+          excerpt: evidenceExcerpt(ev.kind, content),
         });
       }
     }
@@ -190,6 +193,7 @@ export async function runInvestigateJob(
           source: ev.source,
           summary: ev.summary,
           reference: ev.reference as Record<string, string>,
+          excerpt: evidenceExcerpt(ev.kind, content),
         });
       }
     }
@@ -233,6 +237,7 @@ export async function runInvestigateJob(
           source: ev.source,
           summary: ev.summary,
           reference: ev.reference as Record<string, string>,
+          excerpt: evidenceExcerpt(ev.kind, content),
         });
       }
     }
