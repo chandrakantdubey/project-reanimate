@@ -93,7 +93,7 @@ export function IncidentActions({ incidentId, investigationId, investigationStat
             className="w-full px-4 py-2 rounded text-sm font-medium disabled:opacity-40"
             style={{ background: "var(--color-info-bg)", border: "1px solid var(--color-info-border)", color: "var(--color-info)" }}
           >
-            Request remediation
+            Request a verified fix
           </button>
         )}
 
@@ -103,7 +103,16 @@ export function IncidentActions({ incidentId, investigationId, investigationStat
           </p>
         )}
 
-        {proposals.length > 0 && (
+        {proposals[0] && (
+          <Link
+            href={`/incidents/${incidentId}/proposals/${proposals[0].id}`}
+            className="block w-full text-center px-4 py-2 rounded text-sm font-medium"
+            style={{ background: "var(--color-life-bg)", border: "1px solid var(--color-life-border)", color: "var(--color-life)" }}
+          >
+            Open the proposed fix →
+          </Link>
+        )}
+        {proposals.length > 1 && (
           <ul className="space-y-1" aria-label="Remediation proposals">
             {proposals.map((p) => (
               <li key={p.id} className="text-sm flex items-center justify-between gap-2">
@@ -119,7 +128,7 @@ export function IncidentActions({ incidentId, investigationId, investigationStat
         )}
 
         <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
-          Remediation is only proposed for an evidence-supported configuration regression. Approval and PR creation are separate steps on the proposal page.
+          A fix is only proposed when the evidence shows a configuration regression in this service. It is tested in a sandbox first; approving it and opening the pull request are two separate human clicks. Nothing is merged or deployed automatically.
         </p>
       </div>
     </section>

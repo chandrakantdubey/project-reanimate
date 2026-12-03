@@ -36,6 +36,12 @@
   --color-info-bg: rgba(49, 130, 206, 0.08);
   --color-info-border: rgba(49, 130, 206, 0.25);
 
+  /* Kiroween "reanimation lab" accents */
+  --color-life: #7ee787;             /* electric green: a service brought back to life (≥7:1 on surfaces) */
+  --color-life-bg: rgba(126, 231, 135, 0.08);
+  --color-life-border: rgba(126, 231, 135, 0.3);
+  --color-stitch: #3a4256;           /* dashed "stitched" seams between parts */
+  --color-bolt: #f6c453;
   --font-mono: "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, monospace;
 }
 
@@ -91,3 +97,45 @@ code, kbd, pre, .mono {
   text-decoration: none;
 }
 .skip-link:focus { left: 8px; top: 8px; }
+
+/* Everything clickable shows a pointer; disabled controls say so */
+a[href], button, [role="button"], summary, select, label[for], input[type="checkbox"], input[type="radio"] {
+  cursor: pointer;
+}
+button:disabled, [aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+/* Stitched seam: the Frankenstein motif, used for cards made of stitched-together parts */
+.stitched {
+  border: 1px dashed var(--color-stitch);
+}
+.seam {
+  height: 0;
+  border-top: 1px dashed var(--color-stitch);
+}
+
+/* A lightning flicker for the "reanimating" state (off for reduced motion) */
+@keyframes bolt-flicker {
+  0%, 92%, 100% { opacity: 1; }
+  94% { opacity: 0.35; }
+  96% { opacity: 1; }
+  98% { opacity: 0.55; }
+}
+@keyframes pulse-life {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(126, 231, 135, 0.35); }
+  50% { box-shadow: 0 0 0 6px rgba(126, 231, 135, 0); }
+}
+.bolt-flicker { animation: bolt-flicker 4s infinite; }
+.pulse-life { animation: pulse-life 2s infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .bolt-flicker, .pulse-life { animation: none; }
+}
+
+/* Subtle lab-grid backdrop for hero sections */
+.lab-grid {
+  background-image:
+    linear-gradient(rgba(126, 231, 135, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(126, 231, 135, 0.04) 1px, transparent 1px);
+  background-size: 32px 32px;
+}

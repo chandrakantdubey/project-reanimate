@@ -55,9 +55,9 @@ export default async function IncidentsPage({
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-6">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
         <div>
           <h1
             className="text-lg font-semibold"
@@ -65,7 +65,10 @@ export default async function IncidentsPage({
           >
             Mission Control
           </h1>
-          <p className="text-sm mt-0.5" style={{ color: "var(--color-text-muted)" }}>
+          <p className="text-sm mt-0.5" style={{ color: "var(--color-text-secondary)" }}>
+            Every alert becomes one incident here, with its evidence and AI diagnosis. Open one to follow it.
+          </p>
+          <p className="text-xs mt-0.5" style={{ color: "var(--color-text-muted)" }}>
             {incidents.length} incident{incidents.length !== 1 ? "s" : ""}
             {params?.status ? ` · ${params.status}` : ""}
           </p>
@@ -136,12 +139,8 @@ export default async function IncidentsPage({
             borderColor: "var(--color-border)",
           }}
         >
-          <div
-            className="text-4xl mb-3"
-            aria-hidden="true"
-            style={{ color: "var(--color-text-muted)" }}
-          >
-            ✓
+          <div className="text-4xl mb-3" aria-hidden="true" style={{ color: "var(--color-life)" }}>
+            ⚡
           </div>
           <p className="font-medium mb-1" style={{ color: "var(--color-text-primary)" }}>
             No incidents
@@ -149,8 +148,13 @@ export default async function IncidentsPage({
           <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
             {params?.status
               ? `No ${params.status} incidents found`
-              : "All services healthy — no active incidents"}
+              : "All services are alive. Break one on purpose in the Incident Lab to see Reanimate work."}
           </p>
+          {!params?.status && (
+            <Link href="/lab" className="inline-block mt-4 px-4 py-2 rounded text-sm font-medium" style={{ background: "var(--color-ai-bg)", border: "1px solid var(--color-ai-border)", color: "var(--color-ai)" }}>
+              Open the Incident Lab →
+            </Link>
+          )}
         </div>
       )}
 

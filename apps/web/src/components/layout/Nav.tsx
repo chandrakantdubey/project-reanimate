@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserMenu } from "./UserMenu";
+import { Wordmark } from "@/components/ui/Logo";
 
 const NAV_ITEMS = [
   { href: "/incidents", label: "Mission Control" },
@@ -21,31 +22,9 @@ export function Nav() {
       aria-label="Main navigation"
     >
       {/* Logo */}
-      <Link
-        href="/"
-        className="flex items-center gap-2.5 font-semibold text-sm"
-        style={{ color: "var(--color-text-primary)" }}
-        aria-label="Reanimate home"
-      >
-        <span
-          className="w-7 h-7 rounded flex items-center justify-center text-white font-bold text-xs"
-          style={{ background: "var(--color-ai-solid)" }}
-          aria-hidden="true"
-        >
-          R
-        </span>
-        <span>Reanimate</span>
-        <span
-          className="hidden sm:inline text-xs font-normal px-1.5 py-0.5 rounded"
-          style={{
-            background: "var(--color-surface-3)",
-            color: "var(--color-text-secondary)",
-          }}
-        >
-          beta
-        </span>
+      <Link href="/" className="flex items-center gap-2" aria-label="Reanimate home">
+        <Wordmark />
       </Link>
-
       {/* Navigation links */}
       <ul className="flex flex-wrap items-center gap-1" role="list">
         {NAV_ITEMS.map((item) => {

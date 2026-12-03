@@ -1,186 +1,12 @@
-import { getIncident, getInvestigation, type EvidenceItem, type HypothesisItem } from "@/lib/api";
+import { getIncident, getInvestigation } from "@/lib/api";
 import Link from "next/link";
 import { StatusBadge, statusForIncident, statusForInvestigation } from "@/components/ui/StatusBadge";
 import { notFound } from "next/navigation";
 import { IncidentActions } from "./IncidentActions";
-
-function formatTs(ts: string): string {
-  return new Date(ts).toLocaleString("en-US", {
-    year: "numeric", month: "short", day: "numeric",
-    hour: "2-digit", minute: "2-digit", second: "2-digit",
-    timeZone: "UTC", timeZoneName: "short",
-  });
-}
-
-function EvidenceCard({ ev }: { ev: EvidenceItem }) {
-  const isGap = ev.kind === "gap";
-  return (
-    <div
-      id={`ev-${ev.id}`}
-      className="rounded-lg p-4 border scroll-mt-4"
-      style={{
-        background: isGap ? "var(--color-warning-bg)" : "var(--color-surface-2)",
-        borderColor: isGap ? "var(--color-warning-border)" : "var(--color-border)",
-      }}
-    >
-      <div className="flex items-start justify-between gap-2 mb-2">
-        <div>
-          <span
-            className="text-xs font-medium px-2 py-0.5 rounded"
-            style={{
-              background: "var(--color-surface-3)",
-              color: "var(--color-text-secondary)",
-            }}
-          >
-            {ev.kind}
-          </span>
-          <span className="text-xs ml-2" style={{ color: "var(--color-text-muted)" }}>
-            {ev.source}
-          </span>
-        </div>
-        {ev.redacted && (
-          <span
-            className="text-xs"
-            style={{ color: "var(--color-warning)" }}
-            title="Some content was redacted"
-          >
-            ⚠ redacted
-          </span>
-        )}
-      </div>
-      <p className="text-sm mb-2" style={{ color: "var(--color-text-primary)" }}>
-        {ev.summary}
-      </p>
-      {ev.gapReason && (
-        <p className="text-xs" style={{ color: "var(--color-warning)" }}>
-          Gap: {ev.gapReason}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-3 mt-2 text-xs" style={{ color: "var(--color-text-muted)" }}>
-        <span>Collected: {formatTs(ev.collectedAt)}</span>
-        {ev.occurredAt && <span>Occurred: {formatTs(ev.occurredAt)}</span>}
-        <span
-          className="font-mono"
-          title={`SHA-256: ${ev.sha256}`}
-          aria-label={`Content hash: ${ev.sha256.slice(0, 8)}...`}
-        >
-          #{ev.sha256.slice(0, 8)}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function HypothesisCard({ h, rank }: { h: HypothesisItem; rank: number }) {
-  const confidenceColor =
-    h.confidence === "high"
-      ? "var(--color-healthy)"
-      : h.confidence === "medium"
-      ? "var(--color-warning)"
-      : "var(--color-text-muted)";
-
-  return (
-    <div
-      className="rounded-lg p-5 border"
-      style={{
-        background: "var(--color-surface-2)",
-        borderColor: rank === 0 ? "var(--color-ai-border)" : "var(--color-border)",
-      }}
-    >
-      <div className="flex items-start justify-between gap-3 mb-3">
-        <div className="flex items-center gap-2">
-          <span
-            className="text-xs px-2 py-0.5 rounded font-medium"
-            style={{
-              background: "var(--color-ai-bg)",
-              border: "1px solid var(--color-ai-border)",
-              color: "var(--color-ai)",
-            }}
-          >
-            AI hypothesis
-          </span>
-          <span
-            className="text-xs font-medium"
-            style={{ color: confidenceColor }}
-          >
-            {h.confidence} confidence
-          </span>
-        </div>
-        <span className="text-xs" style={{ color: "var(--color-text-muted)" }}>
-          #{rank + 1}
-        </span>
-      </div>
-
-      <p
-        className="font-medium mb-3"
-        style={{ color: "var(--color-text-primary)" }}
-      >
-        {h.summary}
-      </p>
-
-      {h.supportingEvidenceIds.length > 0 && (
-        <div className="mb-2">
-          <span className="text-xs font-medium" style={{ color: "var(--color-healthy)" }}>
-            Supporting evidence:
-          </span>
-          <div className="flex flex-wrap gap-1 mt-1">
-            {h.supportingEvidenceIds.map((id) => (
-              <a
-                href={`#ev-${id}`}
-                key={id}
-                className="text-xs px-1.5 py-0.5 rounded"
-                style={{
-                  background: "var(--color-surface-3)",
-                  color: "var(--color-text-mono)",
-                }}
-              >
-                {id.slice(0, 8)}
-              </a>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {h.contradictingEvidenceIds.length > 0 && (
-        <div className="mb-2">
-          <span className="text-xs font-medium" style={{ color: "var(--color-firing)" }}>
-            Contradicting evidence:
-          </span>
-          <div className="flex flex-wrap gap-1 mt-1">
-            {h.contradictingEvidenceIds.map((id) => (
-              <a
-                href={`#ev-${id}`}
-                key={id}
-                className="text-xs px-1.5 py-0.5 rounded"
-                style={{
-                  background: "var(--color-surface-3)",
-                  color: "var(--color-text-mono)",
-                }}
-              >
-                {id.slice(0, 8)}
-              </a>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {h.alternatives.length > 0 && (
-        <div className="mt-3">
-          <p className="text-xs font-medium mb-1" style={{ color: "var(--color-text-muted)" }}>
-            Alternatives considered:
-          </p>
-          <ul className="space-y-1">
-            {h.alternatives.map((alt, i) => (
-              <li key={i} className="text-xs" style={{ color: "var(--color-text-secondary)" }}>
-                · {alt}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}
+import { IncidentProgress } from "@/components/incident/Progress";
+import { AnalysisPanel } from "@/components/incident/Analysis";
+import { EvidenceAnchorOpener } from "@/components/incident/EvidenceAnchorOpener";
+import { HypothesisCard, EvidenceGroups, formatTs } from "@/components/incident/Cards";
 
 export default async function IncidentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -208,8 +34,12 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
     }
   }
 
+  const byId = new Map((investigationDetail?.evidence ?? []).map((e) => [e.id, e]));
+  const latestProposal = investigationDetail?.proposals[0] ?? null;
+  const prOpened = latestProposal?.state === "pr_opened" || recentEvents.some((e) => e.kind === "pr_created");
+
   return (
-    <div className="max-w-6xl mx-auto px-6 py-6">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6">
       {/* Breadcrumb */}
       <nav className="text-xs mb-4" aria-label="Breadcrumb">
         <Link
@@ -274,166 +104,98 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
         </div>
       </div>
 
-      <div className="grid lg:grid-cols-3 gap-6">
-        {/* Timeline + Evidence */}
-        <div className="lg:col-span-2 space-y-6 min-w-0">
-          {/* Timeline */}
-          <section aria-labelledby="timeline-heading">
-            <h2
-              id="timeline-heading"
-              className="text-xs font-medium mb-3"
-              style={{ color: "var(--color-text-muted)" }}
-            >
-              TIMELINE
-            </h2>
-            <div
-              className="rounded-xl border"
-              style={{
-                background: "var(--color-surface-1)",
-                borderColor: "var(--color-border)",
-              }}
-            >
-              {recentEvents.length === 0 ? (
-                <p className="p-4 text-sm" style={{ color: "var(--color-text-muted)" }}>
-                  No timeline events yet
-                </p>
-              ) : (
-                <ol className="divide-y" style={{ borderColor: "var(--color-border-subtle)" }}>
-                  {recentEvents.map((ev) => (
-                    <li key={ev.id} className="flex gap-4 px-4 py-3">
-                      <time
-                        className="text-xs shrink-0 w-32"
-                        dateTime={ev.occurredAt}
-                        style={{ color: "var(--color-text-muted)" }}
-                      >
-                        {new Date(ev.occurredAt).toLocaleTimeString("en-US", {
-                          hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "UTC",
-                        })}
-                      </time>
-                      <div>
-                        <span
-                          className="text-xs font-medium mr-2"
-                          style={{ color: "var(--color-text-secondary)" }}
-                        >
-                          {ev.kind.replace(/_/g, " ")}
-                        </span>
-                        {ev.summary && (
-                          <span className="text-sm" style={{ color: "var(--color-text-primary)" }}>
-                            {ev.summary}
-                          </span>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </div>
-          </section>
+      <IncidentProgress
+        incidentStatus={incident.status}
+        investigationState={latestInvestigation?.state ?? null}
+        proposalState={latestProposal?.state ?? null}
+        remediationWithheld={!!withheld}
+        prOpened={prOpened}
+      />
+      <EvidenceAnchorOpener />
 
-          {/* Evidence */}
-          {investigationDetail && investigationDetail.evidence.length > 0 && (
-            <section aria-labelledby="evidence-heading">
-              <h2
-                id="evidence-heading"
-                className="text-xs font-medium mb-3"
-                style={{ color: "var(--color-text-muted)" }}
-              >
-                EVIDENCE ({investigationDetail.evidence.length} items)
-              </h2>
+      <div className="grid lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2 space-y-6 min-w-0">
+          {/* Diagnosis first: this is what a person came for */}
+          <section aria-labelledby="diagnosis-heading">
+            <h2 id="diagnosis-heading" className="text-xs font-medium mb-3" style={{ color: "var(--color-text-muted)" }}>
+              DIAGNOSIS
+            </h2>
+            {investigationDetail && investigationDetail.hypotheses.length > 0 ? (
               <div className="space-y-3">
-                {investigationDetail.evidence.map((ev) => (
-                  <EvidenceCard key={ev.id} ev={ev} />
+                {investigationDetail.hypotheses.map((h, i) => (
+                  <HypothesisCard key={h.id} h={h} rank={i} byId={byId} />
                 ))}
               </div>
+            ) : latestInvestigation?.state === "insufficient_evidence" ? (
+              <div className="rounded-xl p-5 border" style={{ background: "var(--color-warning-bg)", borderColor: "var(--color-warning-border)" }}>
+                <p className="font-medium mb-1" style={{ color: "var(--color-warning)" }}>Insufficient evidence: no guess, no patch</p>
+                <p className="text-sm" style={{ color: "var(--color-text-secondary)" }}>
+                  The evidence could not distinguish between causes, so Reanimate reports what is missing instead of inventing an answer.
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-xl p-5 stitched" style={{ background: "var(--color-surface-1)" }}>
+                <p className="text-sm" style={{ color: "var(--color-text-secondary)" }}>
+                  No diagnosis yet. The investigation starts automatically when the alert fires; progress shows above.
+                </p>
+              </div>
+            )}
+          </section>
+
+          {investigationDetail?.analysis && <AnalysisPanel analysis={investigationDetail.analysis} byId={byId} />}
+
+          {investigationDetail && investigationDetail.evidence.length > 0 && (
+            <section aria-labelledby="evidence-heading">
+              <h2 id="evidence-heading" className="text-xs font-medium mb-1" style={{ color: "var(--color-text-muted)" }}>
+                EVIDENCE ({investigationDetail.evidence.length} items)
+              </h2>
+              <p className="text-xs mb-3" style={{ color: "var(--color-text-muted)" }}>
+                Collected by code, not by the AI: bounded queries around the alert time, redacted, hashed and stored. Click a citation to jump here.
+              </p>
+              <EvidenceGroups evidence={investigationDetail.evidence} />
             </section>
           )}
         </div>
 
-        {/* Investigation panel */}
         <div className="space-y-6 min-w-0">
           <section aria-labelledby="investigation-heading">
-            <h2
-              id="investigation-heading"
-              className="text-xs font-medium mb-3"
-              style={{ color: "var(--color-text-muted)" }}
-            >
+            <h2 id="investigation-heading" className="text-xs font-medium mb-3" style={{ color: "var(--color-text-muted)" }}>
               INVESTIGATION
             </h2>
-
             {!latestInvestigation ? (
-              <div
-                className="rounded-xl border p-4"
-                style={{
-                  background: "var(--color-surface-1)",
-                  borderColor: "var(--color-border)",
-                }}
-              >
-                <p className="text-sm mb-3" style={{ color: "var(--color-text-secondary)" }}>
-                  No investigation started yet.
-                </p>
-                <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
-                  An investigation will be queued automatically when the alert fires,
-                  or start one manually.
-                </p>
+              <div className="rounded-xl border p-4" style={{ background: "var(--color-surface-1)", borderColor: "var(--color-border)" }}>
+                <p className="text-sm" style={{ color: "var(--color-text-secondary)" }}>Not started yet.</p>
               </div>
             ) : (
-              <div
-                className="rounded-xl border p-4"
-                style={{
-                  background: "var(--color-surface-1)",
-                  borderColor: "var(--color-border)",
-                }}
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <StatusBadge
-                    color={statusForInvestigation(latestInvestigation.state)}
-                    label={latestInvestigation.state.replace(/_/g, " ")}
-                  />
+              <div className="rounded-xl border p-4 space-y-1" style={{ background: "var(--color-surface-1)", borderColor: "var(--color-border)" }}>
+                <div className="flex items-center justify-between mb-2">
+                  <StatusBadge color={statusForInvestigation(latestInvestigation.state)} label={latestInvestigation.state.replace(/_/g, " ")} />
                   <span className="text-xs" style={{ color: "var(--color-text-muted)" }}>
                     attempt {latestInvestigation.attempt + 1} of {investigations.length}
                   </span>
                 </div>
-
                 {latestInvestigation.model && (
-                  <p className="text-xs mb-2" style={{ color: "var(--color-text-muted)" }}>
-                    Model: <span className="font-mono">{latestInvestigation.model}</span>
+                  <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
+                    Model <span className="font-mono">{latestInvestigation.model}</span>
                   </p>
                 )}
-
+                {investigationDetail && investigationDetail.investigation.promptTokens !== null && (
+                  <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
+                    {investigationDetail.investigation.modelCallCount} model call{investigationDetail.investigation.modelCallCount === 1 ? "" : "s"} ·{" "}
+                    {((investigationDetail.investigation.promptTokens ?? 0) + (investigationDetail.investigation.completionTokens ?? 0)).toLocaleString("en-US")} tokens
+                    {" "}({(investigationDetail.investigation.promptTokens ?? 0).toLocaleString("en-US")} in / {(investigationDetail.investigation.completionTokens ?? 0).toLocaleString("en-US")} out)
+                  </p>
+                )}
                 {latestInvestigation.failureReason && (
                   <p className="text-xs" style={{ color: "var(--color-firing)" }}>
-                    {latestInvestigation.failureReason.length > 240
-                      ? `${latestInvestigation.failureReason.slice(0, 240)}…`
-                      : latestInvestigation.failureReason}
+                    {latestInvestigation.failureReason.length > 240 ? `${latestInvestigation.failureReason.slice(0, 240)}…` : latestInvestigation.failureReason}
                   </p>
                 )}
-
-                {latestInvestigation.startedAt && (
-                  <p className="text-xs mt-2" style={{ color: "var(--color-text-muted)" }}>
-                    Started {formatTs(latestInvestigation.startedAt)}
-                  </p>
-                )}
-
-                {latestInvestigation.completedAt && (
+                {latestInvestigation.startedAt && latestInvestigation.completedAt && (
                   <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
-                    Completed {formatTs(latestInvestigation.completedAt)}
+                    Took {Math.max(1, Math.round((Date.parse(latestInvestigation.completedAt) - Date.parse(latestInvestigation.startedAt)) / 1000))} s · finished {formatTs(latestInvestigation.completedAt)}
                   </p>
                 )}
-              </div>
-            )}
-
-            {/* Hypotheses */}
-            {investigationDetail && investigationDetail.hypotheses.length > 0 && (
-              <div className="mt-4 space-y-3">
-                <h3
-                  className="text-xs font-medium"
-                  style={{ color: "var(--color-text-muted)" }}
-                >
-                  HYPOTHESES
-                </h3>
-                {investigationDetail.hypotheses.map((h, i) => (
-                  <HypothesisCard key={h.id} h={h} rank={i} />
-                ))}
               </div>
             )}
 
@@ -444,25 +206,31 @@ export default async function IncidentPage({ params }: { params: Promise<{ id: s
               proposals={investigationDetail?.proposals ?? []}
               withheldReason={withheld?.summary ?? null}
             />
+          </section>
 
-            {/* Insufficient evidence */}
-            {latestInvestigation?.state === "insufficient_evidence" && (
-              <div
-                className="mt-4 rounded-lg p-4 border"
-                style={{
-                  background: "var(--color-warning-bg)",
-                  borderColor: "var(--color-warning-border)",
-                }}
-              >
-                <p className="text-sm font-medium mb-1" style={{ color: "var(--color-warning)" }}>
-                  Insufficient evidence
-                </p>
-                <p className="text-xs" style={{ color: "var(--color-text-secondary)" }}>
-                  The investigation could not determine root cause from available evidence.
-                  No remediation has been proposed.
-                </p>
-              </div>
-            )}
+          <section aria-labelledby="timeline-heading">
+            <h2 id="timeline-heading" className="text-xs font-medium mb-3" style={{ color: "var(--color-text-muted)" }}>
+              ACTIVITY LOG
+            </h2>
+            <div className="rounded-xl border" style={{ background: "var(--color-surface-1)", borderColor: "var(--color-border)" }}>
+              {recentEvents.length === 0 ? (
+                <p className="p-4 text-sm" style={{ color: "var(--color-text-muted)" }}>No events yet</p>
+              ) : (
+                <ol>
+                  {recentEvents.map((ev, i) => (
+                    <li key={ev.id} className={`px-4 py-2.5 ${i > 0 ? "border-t border-dashed" : ""}`} style={{ borderColor: "var(--color-stitch)" }}>
+                      <div className="flex items-center gap-2">
+                        <time className="text-xs font-mono" dateTime={ev.occurredAt} style={{ color: "var(--color-text-muted)" }}>
+                          {new Date(ev.occurredAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "UTC" })}
+                        </time>
+                        <span className="text-xs font-medium" style={{ color: "var(--color-text-secondary)" }}>{ev.kind.replace(/_/g, " ")}</span>
+                      </div>
+                      {ev.summary && <p className="text-xs mt-0.5" style={{ color: "var(--color-text-primary)" }}>{ev.summary}</p>}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
           </section>
         </div>
       </div>

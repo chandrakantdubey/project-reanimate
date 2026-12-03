@@ -159,7 +159,13 @@ export interface HypothesisItem {
   createdAt: string;
 }
 
+export interface InvestigationAnalysis {
+  timeline: Array<{ at?: string; event: string; evidenceIds: string[] }>;
+  ruledOut: Array<{ cause: string; reason: string; evidenceIds: string[] }>;
+}
 export interface InvestigationDetail {
+  /** Model reasoning; null for investigations recorded before it existed */
+  analysis: InvestigationAnalysis | null;
   investigation: InvestigationSummary & {
     inputHash: string | null;
     promptTokens: number | null;
@@ -332,6 +338,9 @@ export interface ReplayRecording {
   timeline: TimelineEvent[];
   evidence: EvidenceItem[];
   hypotheses: HypothesisItem[];
+  /** Present in recordings captured after the analysis feature shipped */
+  analysis?: InvestigationAnalysis;
+  usage?: { model: string | null; modelCalls: number; promptTokens: number; completionTokens: number };
   verification?: {
     status: string;
     policyChecks?: Array<{ rule: string; passed: boolean }>;

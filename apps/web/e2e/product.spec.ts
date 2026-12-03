@@ -122,8 +122,8 @@ test.describe("live product", () => {
   test("Incident Room opens from the list and shows investigation state", async ({ page }) => {
     await page.goto("/incidents");
     await page.getByRole("table", { name: "Incidents" }).getByRole("link").first().click();
-    await expect(page.getByRole("heading", { name: "TIMELINE" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "INVESTIGATION" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "ACTIVITY LOG" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "DIAGNOSIS" })).toBeVisible();
     await expectAccessible(page);
     await expectNoHorizontalOverflow(page);
   });

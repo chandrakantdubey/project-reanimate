@@ -38,6 +38,35 @@ function PolicyCheckRow({ rule, passed, detail }: { rule: string; passed: boolea
   );
 }
 
+/** What a reviewer is doing on this page, step by step, and where the proposal is now */
+function ReviewSteps({ state, diffHash, baseSha, policy }: { state: string; diffHash: string; baseSha: string; policy: string }) {
+  const verified = ["awaiting_approval", "approved", "pr_pending", "pr_failed", "pr_opened"].includes(state);
+  const approved = ["approved", "pr_pending", "pr_failed", "pr_opened"].includes(state);
+  const steps = [
+    { t: "Read the diff", d: "One allow-listed value in one file. Nothing else may change.", done: true },
+    { t: "Check the sandbox", d: "The old value must fail an independent regression test and the new value must pass.", done: verified, stop: state === "validation_failed" },
+    { t: "Approve the exact change", d: `Binds to diff ${diffHash.slice(0, 8)}, base ${baseSha.slice(0, 8)}, policy ${policy}. Any drift voids it.`, done: approved, stop: state === "rejected" },
+    { t: "Open the draft PR", d: "A separate click. It is a draft for humans to merge; nothing deploys.", done: state === "pr_opened" },
+  ];
+  const current = steps.findIndex((x) => !x.done);
+  return (
+    <ol className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-6" aria-label="Review steps">
+      {steps.map((x, i) => {
+        const color = x.stop ? "var(--color-warning)" : x.done ? "var(--color-life)" : i === current ? "var(--color-ai)" : "var(--color-text-muted)";
+        return (
+          <li key={x.t} className="rounded-lg p-3 stitched" style={{ background: "var(--color-surface-1)" }} aria-current={i === current ? "step" : undefined}>
+            <p className="text-sm font-medium" style={{ color }}>
+              {x.stop ? "! " : x.done ? "✓ " : i === current ? "● " : "○ "}
+              {x.t}
+            </p>
+            <p className="text-xs mt-1" style={{ color: "var(--color-text-muted)" }}>{x.d}</p>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 export default async function ProposalPage({
   params,
 }: {
@@ -64,7 +93,7 @@ export default async function ProposalPage({
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-6 py-6">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6">
       {/* Breadcrumb */}
       <nav className="text-xs mb-4" aria-label="Breadcrumb">
         <Link href="/incidents" className="underline" style={{ color: "var(--color-text-muted)" }}>
@@ -95,7 +124,7 @@ export default async function ProposalPage({
               </span>
             </div>
             <h1 className="text-xl font-semibold mb-1" style={{ color: "var(--color-text-primary)" }}>
-              Remediation Review
+              Review the proposed fix
             </h1>
             <p className="text-sm" style={{ color: "var(--color-text-secondary)" }}>
               {action.rationale ?? "Configuration correction based on investigation evidence."}
@@ -110,6 +139,8 @@ export default async function ProposalPage({
           </div>
         </div>
       </div>
+
+      <ReviewSteps state={proposal.state} diffHash={proposal.diffHash} baseSha={proposal.baseSha} policy={proposal.policyVersion} />
 
       <div className="grid lg:grid-cols-3 gap-6">
         {/* Diff + verification */}

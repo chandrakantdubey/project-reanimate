@@ -1,98 +1,10 @@
-import { getReplay, type ReplayRecording, type EvidenceItem, type HypothesisItem } from "@/lib/api";
+import { getReplay, type ReplayRecording } from "@/lib/api";
+import { HypothesisCard, EvidenceGroups } from "@/components/incident/Cards";
+import { AnalysisPanel } from "@/components/incident/Analysis";
+import { IncidentProgress } from "@/components/incident/Progress";
+import { EvidenceAnchorOpener } from "@/components/incident/EvidenceAnchorOpener";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-
-function EvidenceCard({ ev }: { ev: EvidenceItem }) {
-  const isGap = ev.kind === "gap";
-  return (
-    <div
-      className="rounded-lg p-4 border"
-      style={{
-        background: isGap ? "var(--color-warning-bg)" : "var(--color-surface-2)",
-        borderColor: isGap ? "var(--color-warning-border)" : "var(--color-border)",
-      }}
-    >
-      <div className="flex items-center gap-2 mb-2">
-        <span
-          className="text-xs font-medium px-2 py-0.5 rounded"
-          style={{ background: "var(--color-surface-3)", color: "var(--color-text-secondary)" }}
-        >
-          {ev.kind}
-        </span>
-        <span className="text-xs" style={{ color: "var(--color-text-muted)" }}>
-          {ev.source}
-        </span>
-        {ev.redacted && (
-          <span className="text-xs" style={{ color: "var(--color-warning)" }}>⚠ redacted</span>
-        )}
-      </div>
-      <p className="text-sm mb-1" style={{ color: "var(--color-text-primary)" }}>
-        {ev.summary}
-      </p>
-      {ev.gapReason && (
-        <p className="text-xs" style={{ color: "var(--color-warning)" }}>
-          Gap: {ev.gapReason}
-        </p>
-      )}
-      <p className="text-xs mt-2 font-mono" style={{ color: "var(--color-text-muted)" }}>
-        sha256:{ev.sha256.slice(0, 16)}…
-      </p>
-    </div>
-  );
-}
-
-function HypothesisCard({ h, rank }: { h: HypothesisItem; rank: number }) {
-  const confidenceColor =
-    h.confidence === "high" ? "var(--color-healthy)" :
-    h.confidence === "medium" ? "var(--color-warning)" :
-    "var(--color-text-muted)";
-
-  return (
-    <div
-      className="rounded-lg p-5 border"
-      style={{
-        background: "var(--color-surface-2)",
-        borderColor: rank === 0 ? "var(--color-ai-border)" : "var(--color-border)",
-      }}
-    >
-      <div className="flex items-center gap-2 mb-3">
-        <span
-          className="text-xs px-2 py-0.5 rounded font-medium"
-          style={{ background: "var(--color-ai-bg)", border: "1px solid var(--color-ai-border)", color: "var(--color-ai)" }}
-        >
-          AI hypothesis
-        </span>
-        <span className="text-xs font-medium" style={{ color: confidenceColor }}>
-          {h.confidence} confidence
-        </span>
-      </div>
-      <p className="font-medium mb-3" style={{ color: "var(--color-text-primary)" }}>
-        {h.summary}
-      </p>
-      {h.supportingEvidenceIds.length > 0 && (
-        <div className="mb-2">
-          <span className="text-xs font-medium" style={{ color: "var(--color-healthy)" }}>
-            Supporting: {h.supportingEvidenceIds.length} evidence item(s)
-          </span>
-        </div>
-      )}
-      {h.alternatives.length > 0 && (
-        <div>
-          <p className="text-xs font-medium mb-1" style={{ color: "var(--color-text-muted)" }}>
-            Alternatives considered:
-          </p>
-          <ul className="space-y-1">
-            {h.alternatives.map((alt, i) => (
-              <li key={i} className="text-xs" style={{ color: "var(--color-text-secondary)" }}>
-                · {alt}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}
 
 export default async function ReplayPage({
   params,
@@ -117,8 +29,11 @@ export default async function ReplayPage({
     }
   }
 
+  const byId = new Map((recording?.evidence ?? []).map((e) => [e.id, e]));
+  const withheld = recording?.timeline.some((e) => e.kind === "remediation_withheld") ?? false;
+
   return (
-    <div className="max-w-5xl mx-auto px-6 py-6">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6">
       {/* Breadcrumb */}
       <nav className="text-xs mb-4" aria-label="Breadcrumb">
         <Link href="/replay" className="underline" style={{ color: "var(--color-text-muted)" }}>
@@ -225,97 +140,67 @@ export default async function ReplayPage({
             </div>
           </div>
 
+          <IncidentProgress
+            incidentStatus={recording.incident.status}
+            investigationState={recording.hypotheses.length > 0 ? "hypothesis_ready" : "insufficient_evidence"}
+            proposalState={recording.prUrl ? "pr_opened" : recording.proposal?.state ?? null}
+            remediationWithheld={withheld}
+            prOpened={!!recording.prUrl}
+            note={
+              recording.prUrl
+                ? "Cause found and cited, the one-line fix passed the sandbox, a person approved it and a draft PR opened. The alert then cleared."
+                : withheld
+                ? "Cause found and cited. It lies outside checkout's configuration, so Reanimate correctly proposed no patch."
+                : "Recorded investigation."
+            }
+          />
+          <EvidenceAnchorOpener />
+
           <div className="grid lg:grid-cols-3 gap-6">
-            {/* Evidence */}
             <div className="lg:col-span-2 space-y-6 min-w-0">
-              {recording.evidence.length > 0 && (
-                <section aria-labelledby="evidence-heading">
-                  <h2
-                    id="evidence-heading"
-                    className="text-xs font-medium mb-3"
-                    style={{ color: "var(--color-text-muted)" }}
-                  >
-                    EVIDENCE ({recording.evidence.length} items)
-                  </h2>
-                  <div className="space-y-3">
-                    {recording.evidence.map((ev) => (
-                      <EvidenceCard key={ev.id} ev={ev} />
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {/* Timeline */}
-              {recording.timeline.length > 0 && (
-                <section aria-labelledby="timeline-heading">
-                  <h2
-                    id="timeline-heading"
-                    className="text-xs font-medium mb-3"
-                    style={{ color: "var(--color-text-muted)" }}
-                  >
-                    TIMELINE
-                  </h2>
-                  <div
-                    className="rounded-xl border"
-                    style={{ background: "var(--color-surface-1)", borderColor: "var(--color-border)" }}
-                  >
-                    <ol className="divide-y" style={{ borderColor: "var(--color-border-subtle)" }}>
-                      {recording.timeline.map((ev) => (
-                        <li key={ev.id} className="flex gap-4 px-4 py-3 text-sm">
-                          <time
-                            className="text-xs shrink-0 w-32"
-                            dateTime={ev.occurredAt}
-                            style={{ color: "var(--color-text-muted)" }}
-                          >
-                            {new Date(ev.occurredAt).toLocaleTimeString("en-US", {
-                              hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "UTC",
-                            })}
-                          </time>
-                          <div>
-                            <span className="text-xs font-medium" style={{ color: "var(--color-text-secondary)" }}>
-                              {ev.kind.replace(/_/g, " ")}
-                            </span>
-                            {ev.summary && (
-                              <span className="ml-2" style={{ color: "var(--color-text-primary)" }}>
-                                {ev.summary}
-                              </span>
-                            )}
-                          </div>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                </section>
-              )}
-            </div>
-
-            {/* Hypotheses panel */}
-            <div className="space-y-5 min-w-0">
               <section aria-labelledby="hypotheses-heading">
-                <h2
-                  id="hypotheses-heading"
-                  className="text-xs font-medium mb-3"
-                  style={{ color: "var(--color-text-muted)" }}
-                >
-                  AI HYPOTHESES
+                <h2 id="hypotheses-heading" className="text-xs font-medium mb-3" style={{ color: "var(--color-text-muted)" }}>
+                  DIAGNOSIS
                 </h2>
-
                 {recording.hypotheses.length === 0 ? (
-                  <div
-                    className="rounded-xl border p-4 text-sm"
-                    style={{ background: "var(--color-surface-1)", borderColor: "var(--color-border)", color: "var(--color-text-muted)" }}
-                  >
+                  <div className="rounded-xl border p-4 text-sm" style={{ background: "var(--color-surface-1)", borderColor: "var(--color-border)", color: "var(--color-text-muted)" }}>
                     No hypotheses recorded
                   </div>
                 ) : (
                   <div className="space-y-3">
                     {recording.hypotheses.map((h, i) => (
-                      <HypothesisCard key={h.id} h={h} rank={i} />
+                      <HypothesisCard key={h.id} h={h} rank={i} byId={byId} />
                     ))}
                   </div>
                 )}
               </section>
 
+              {recording.analysis && <AnalysisPanel analysis={recording.analysis} byId={byId} />}
+
+              {recording.evidence.length > 0 && (
+                <section aria-labelledby="evidence-heading">
+                  <h2 id="evidence-heading" className="text-xs font-medium mb-1" style={{ color: "var(--color-text-muted)" }}>
+                    EVIDENCE ({recording.evidence.length} items)
+                  </h2>
+                  <p className="text-xs mb-3" style={{ color: "var(--color-text-muted)" }}>
+                    Collected by code around the alert time, redacted and hashed. Click a citation to jump here.
+                  </p>
+                  <EvidenceGroups evidence={recording.evidence} />
+                </section>
+              )}
+            </div>
+
+            <div className="space-y-5 min-w-0">
+              {recording.usage && (
+                <section aria-labelledby="usage-heading" className="rounded-xl border p-4" style={{ background: "var(--color-surface-1)", borderColor: "var(--color-border)" }}>
+                  <h2 id="usage-heading" className="text-xs font-medium mb-2" style={{ color: "var(--color-text-muted)" }}>AI RUN</h2>
+                  <p className="text-xs" style={{ color: "var(--color-text-secondary)" }}>
+                    {recording.usage.model && <>Model <span className="font-mono">{recording.usage.model}</span><br /></>}
+                    {recording.usage.modelCalls} model call{recording.usage.modelCalls === 1 ? "" : "s"} ·{" "}
+                    {(recording.usage.promptTokens + recording.usage.completionTokens).toLocaleString("en-US")} tokens ({recording.usage.promptTokens.toLocaleString("en-US")} in / {recording.usage.completionTokens.toLocaleString("en-US")} out)
+                  </p>
+                </section>
+              )}
               {/* Verification summary */}
               {recording.verification && (
                 <section aria-labelledby="verify-heading">
@@ -406,6 +291,48 @@ export default async function ReplayPage({
                     <p className="text-xs mt-2" style={{ color: "var(--color-text-muted)" }}>
                       Created after explicit human approval. Recorded — not actionable in replay.
                     </p>
+                  </div>
+                </section>
+              )}
+              {/* Timeline */}
+              {recording.timeline.length > 0 && (
+                <section aria-labelledby="timeline-heading">
+                  <h2
+                    id="timeline-heading"
+                    className="text-xs font-medium mb-3"
+                    style={{ color: "var(--color-text-muted)" }}
+                  >
+                    ACTIVITY LOG
+                  </h2>
+                  <div
+                    className="rounded-xl border"
+                    style={{ background: "var(--color-surface-1)", borderColor: "var(--color-border)" }}
+                  >
+                    <ol className="divide-y" style={{ borderColor: "var(--color-border-subtle)" }}>
+                      {recording.timeline.map((ev) => (
+                        <li key={ev.id} className="flex gap-4 px-4 py-3 text-sm">
+                          <time
+                            className="text-xs shrink-0 w-32"
+                            dateTime={ev.occurredAt}
+                            style={{ color: "var(--color-text-muted)" }}
+                          >
+                            {new Date(ev.occurredAt).toLocaleTimeString("en-US", {
+                              hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "UTC",
+                            })}
+                          </time>
+                          <div>
+                            <span className="text-xs font-medium" style={{ color: "var(--color-text-secondary)" }}>
+                              {ev.kind.replace(/_/g, " ")}
+                            </span>
+                            {ev.summary && (
+                              <span className="ml-2" style={{ color: "var(--color-text-primary)" }}>
+                                {ev.summary}
+                              </span>
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
                   </div>
                 </section>
               )}

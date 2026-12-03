@@ -21,14 +21,53 @@ const SCENARIOS = [
     title: "Client timeout regression",
     description:
       "Commits a checkout config change to the workload repo (payment deadline 800 → 100 ms) and deploys it. Payment stays at ~300 ms.",
+    outcome: "A correct diagnosis blames the config change, and a verified one-line fix becomes a draft PR.",
   },
   {
     id: "scenario_b" as const,
     title: "Downstream dependency degradation",
     description:
       "Raises payment processing latency to ~1500 ms. The checkout revision and its 800 ms deadline are unchanged.",
+    outcome: "Same symptoms, different cause: a correct diagnosis blames payment and proposes no patch.",
   },
 ];
+
+/** The lab run phases in order, as a strip; the incident link appears when the real alert fires */
+const PHASES: Array<{ key: string; label: string }> = [
+  { key: "preparing", label: "Starting traffic" },
+  { key: "healthy", label: "Healthy baseline" },
+  { key: "injecting", label: "Injecting fault" },
+  { key: "observing", label: "Shop failing" },
+  { key: "incident", label: "Alert → incident" },
+];
+
+function RunPhases({ run }: { run: LabRunView }) {
+  const idx = run.linkedIncidentId ? 4 : Math.max(0, PHASES.findIndex((p) => p.key === run.status));
+  return (
+    <ol className="flex flex-wrap gap-x-1 gap-y-2 items-center mb-4" aria-label="Run progress">
+      {PHASES.map((p, i) => {
+        const done = i < idx || (i === idx && !!run.linkedIncidentId);
+        const current = i === idx && !done;
+        return (
+          <li key={p.key} className="flex items-center gap-1">
+            <span
+              className={`text-xs px-2 py-1 rounded-full ${current ? "pulse-life" : ""}`}
+              aria-current={current ? "step" : undefined}
+              style={{
+                background: done ? "var(--color-life-bg)" : current ? "var(--color-ai-bg)" : "var(--color-surface-2)",
+                color: done ? "var(--color-life)" : current ? "var(--color-ai)" : "var(--color-text-muted)",
+              }}
+            >
+              {done ? "✓ " : current ? "● " : "○ "}
+              {p.label}
+            </span>
+            {i < PHASES.length - 1 && <span aria-hidden="true" className="text-xs" style={{ color: "var(--color-stitch)" }}>┄</span>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 function RunCard({ run, title }: { run: LabRunView; title: string }) {
   const total = run.traffic.ok + run.traffic.failed;
@@ -39,6 +78,7 @@ function RunCard({ run, title }: { run: LabRunView; title: string }) {
         <h2 className="text-xs font-medium" style={{ color: "var(--color-text-muted)" }}>{title}</h2>
         <span className="text-xs font-mono" style={{ color: "var(--color-text-muted)" }}>{run.id.slice(0, 8)}</span>
       </div>
+      {title === "ACTIVE RUN" && <RunPhases run={run} />}
       <div className="flex flex-wrap items-center gap-3 mb-3">
         <StatusBadge color={runColor(run.status)} label={run.status} pulse={run.status === "observing"} />
         <span className="text-xs" style={{ color: "var(--color-text-muted)" }}>
@@ -66,12 +106,16 @@ function RunCard({ run, title }: { run: LabRunView; title: string }) {
         <p className="text-xs mb-1" style={{ color: "var(--color-firing)" }}>Note: {run.failureReason}</p>
       )}
       {run.linkedIncidentId ? (
-        <Link href={`/incidents/${run.linkedIncidentId}`} className="text-sm underline" style={{ color: "var(--color-ai)" }}>
-          Open detected incident →
+        <Link
+          href={`/incidents/${run.linkedIncidentId}`}
+          className="mt-2 block w-full text-center px-4 py-2.5 rounded text-sm font-medium"
+          style={{ background: "var(--color-life-bg)", border: "1px solid var(--color-life-border)", color: "var(--color-life)" }}
+        >
+          A real alert fired. Open the incident and watch the investigation →
         </Link>
       ) : (
         <p className="text-xs" style={{ color: "var(--color-text-muted)" }}>
-          No incident detected yet. The alert needs a 5xx ratio above 20% for 30 s.
+          Waiting for the real alert: Prometheus fires when checkout returns more than 20% errors for 30 s (usually 60–90 s after the fault).
         </p>
       )}
     </div>
@@ -123,10 +167,24 @@ export default function LabPage() {
             Lab operator
           </span>
         </div>
-        <p className="text-sm" style={{ color: "var(--color-text-muted)" }}>
-          Inject a controlled fault into the isolated Reanimate Shop. Scenario choice stays in the lab controller;
-          the investigation only sees telemetry and real deployments.
+        <p className="text-sm" style={{ color: "var(--color-text-secondary)" }}>
+          Make the demo shop sick on purpose, then watch Reanimate work out why. The faults are real: real HTTP errors,
+          logs, traces and a real Git commit. The investigation is blind; it never learns which fault you picked.
         </p>
+        <ol className="grid sm:grid-cols-3 gap-3 mt-4" aria-label="How to try it">
+          {[
+            ["1", "Pick a fault", "Start one of the two runs below. Traffic flows through storefront → checkout → payment."],
+            ["2", "Wait for the alert", "About 60–90 s later Prometheus fires a real alert and an incident appears."],
+            ["3", "Follow the incident", "Read the AI diagnosis, request and approve a fix, open the draft PR, then reset."],
+          ].map(([n, t, d]) => (
+            <li key={n} className="rounded-lg p-3 stitched" style={{ background: "var(--color-surface-1)" }}>
+              <p className="text-sm font-medium" style={{ color: "var(--color-text-primary)" }}>
+                <span className="mr-2 font-mono" style={{ color: "var(--color-life)" }}>{n}</span>{t}
+              </p>
+              <p className="text-xs mt-1" style={{ color: "var(--color-text-muted)" }}>{d}</p>
+            </li>
+          ))}
+        </ol>
       </div>
 
       {error && (
@@ -170,7 +228,7 @@ export default function LabPage() {
                 className="w-full px-4 py-2 rounded text-sm font-medium disabled:opacity-40"
                 style={{ background: "var(--color-warning-bg)", border: "1px solid var(--color-warning-border)", color: "var(--color-warning)" }}
               >
-                {active.status === "resetting" ? "Resetting…" : "Stop traffic and reset to baseline"}
+                {active.status === "resetting" ? "Resetting…" : "Reset: stop traffic and restore the healthy baseline"}
               </button>
             </>
           )}
@@ -181,7 +239,10 @@ export default function LabPage() {
               {SCENARIOS.map((s) => (
                 <div key={s.id} className="rounded-xl border p-5 flex flex-col" style={{ background: "var(--color-surface-1)", borderColor: "var(--color-border)" }}>
                   <h3 className="font-medium mb-2" style={{ color: "var(--color-text-primary)" }}>{s.title}</h3>
-                  <p className="text-sm mb-4 leading-relaxed flex-1" style={{ color: "var(--color-text-secondary)" }}>{s.description}</p>
+                  <p className="text-sm mb-2 leading-relaxed" style={{ color: "var(--color-text-secondary)" }}>{s.description}</p>
+                  <p className="text-xs mb-4 flex-1" style={{ color: "var(--color-text-muted)" }}>
+                    <span style={{ color: "var(--color-life)" }}>Expected: </span>{s.outcome}
+                  </p>
                   <button
                     type="button"
                     onClick={() => act(() => startLabRun({ scenario: s.id, trafficRps: 5, idempotencyKey: randomUUID() }))}
@@ -189,7 +250,7 @@ export default function LabPage() {
                     className="w-full px-3 py-2 rounded text-sm font-medium disabled:opacity-40"
                     style={{ background: "var(--color-ai-bg)", border: "1px solid var(--color-ai-border)", color: "var(--color-ai)" }}
                   >
-                    Start run
+                    {active ? "A run is already active" : "Start this fault"}
                   </button>
                 </div>
               ))}

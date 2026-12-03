@@ -125,8 +125,26 @@ export async function captureReplayRecording(
   let prUrl: string | undefined;
   let prNumber: number | undefined;
   let proposal: Record<string, unknown> | undefined;
+  let analysis: unknown = undefined;
+  let usage: { model: string | null; modelCalls: number; promptTokens: number; completionTokens: number } | undefined;
 
   if (investigationId) {
+    // The model's cited reasoning and what it cost; the prompt itself is not published
+    const invRow = await pool.query(
+      `SELECT model, model_call_count, prompt_tokens, completion_tokens, model_output->'analysis' AS analysis
+       FROM investigations WHERE id = $1`,
+      [investigationId]
+    );
+    const row = invRow.rows[0];
+    if (row) {
+      analysis = row.analysis ?? undefined;
+      usage = {
+        model: row.model ?? null,
+        modelCalls: row.model_call_count ?? 0,
+        promptTokens: row.prompt_tokens ?? 0,
+        completionTokens: row.completion_tokens ?? 0,
+      };
+    }
     const evidenceResult = await pool.query(
       `SELECT id, investigation_id, kind, source, reference, summary,
               redacted, redaction_note, sha256, occurred_at,
@@ -255,6 +273,8 @@ export async function captureReplayRecording(
         createdAt: (hyp["created_at"] as Date).toISOString(),
       };
     }),
+    analysis,
+    usage,
     verification: verification ?? undefined,
     proposal,
     prUrl,
