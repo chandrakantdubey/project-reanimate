@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
-# Build and (re)start Reanimate from /opt/reanimate (run as root; builds as `reanimate`).
-# Safe to re-run after `git pull`.
+# Build and (re)start Reanimate from /opt/reanimate (run as root). Safe to re-run after `git pull`.
+# The tree stays root-owned: services run as `reanimate` and can only read it.
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run as root (sudo)" >&2; exit 1; }
 APP=/opt/reanimate
 cd "$APP"
 [ -f .env ] || { echo "missing $APP/.env" >&2; exit 1; }
-chown reanimate:reanimate .env && chmod 600 .env
-for k in PUBLIC_ORIGIN REANIMATE_API_SECRET ALERTMANAGER_WEBHOOK_SECRET GH_TOKEN; do
+chown root:reanimate .env && chmod 640 .env
+for k in PUBLIC_ORIGIN REANIMATE_API_SECRET ALERTMANAGER_WEBHOOK_SECRET GH_TOKEN POSTGRES_PASSWORD; do
   grep -qE "^$k=.+" .env || { echo ".env is missing $k" >&2; exit 1; }
 done
 
-as_app() { sudo -u reanimate -H env HOME=/var/lib/reanimate "$@"; }
-as_app pnpm install --frozen-lockfile
-as_app pnpm build
+pnpm install --frozen-lockfile
+pnpm build
+chown -R root:root "$APP" && chown root:reanimate .env
+install -d -o reanimate -g reanimate -m 750 apps/web/.next/cache
 
 install -m 644 deploy/systemd/*.service deploy/systemd/*.target deploy/systemd/*.timer /etc/systemd/system/
 install -m 644 deploy/Caddyfile /etc/caddy/Caddyfile

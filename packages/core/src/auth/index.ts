@@ -60,6 +60,33 @@ export interface SessionUser {
 
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+/** Thrown when too many sign-ins are already hashing; callers answer 503 */
+export class AuthBusyError extends Error {
+  constructor() {
+    super("Too many sign-in attempts in progress");
+    this.name = "AuthBusyError";
+  }
+}
+const MAX_CONCURRENT_HASHES = 2;
+const MAX_QUEUED_HASHES = 32;
+let activeHashes = 0;
+const hashQueue: Array<() => void> = [];
+/** scrypt is deliberately expensive; cap how many run at once so /login cannot pin the CPU */
+async function withHashSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (activeHashes < MAX_CONCURRENT_HASHES) {
+    activeHashes++;
+  } else {
+    if (hashQueue.length >= MAX_QUEUED_HASHES) throw new AuthBusyError();
+    await new Promise<void>((resolve) => hashQueue.push(resolve)); // slot handed over on release
+  }
+  try {
+    return await fn();
+  } finally {
+    const next = hashQueue.shift();
+    if (next) next();
+    else activeHashes--;
+  }
+}
 /** Verify credentials; returns the user or null. Same work whether or not the email exists. */
 export async function authenticate(pool: Pool, email: string, password: string): Promise<SessionUser | null> {
   const r = await pool.query<{ id: string; email: string; role: Role; password_hash: string }>(
@@ -67,7 +94,8 @@ export async function authenticate(pool: Pool, email: string, password: string):
     [email.trim().toLowerCase()]
   );
   const row = r.rows[0];
-  const ok = await verifyPassword(password, row?.password_hash ?? (await dummy()));
+  const stored = row?.password_hash ?? (await dummy());
+  const ok = await withHashSlot(() => verifyPassword(password, stored));
   return row && ok ? { id: row.id, email: row.email, role: row.role } : null;
 }
 
@@ -99,21 +127,38 @@ export async function deleteSession(pool: Pool, token: string): Promise<void> {
 export const LOGIN_WINDOW_MINUTES = 15;
 export const LOGIN_MAX_FAILURES = 10;
 
-export async function tooManyFailures(pool: Pool, ip: string): Promise<boolean> {
-  const r = await pool.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM login_attempts WHERE ip = $1 AND at > now() - make_interval(mins => $2)`,
-    [ip, LOGIN_WINDOW_MINUTES]
+/**
+ * Throttle key for a client address. IPv4 (and IPv4-mapped IPv6) is used as is;
+ * IPv6 is reduced to its /64, because one client usually controls a whole /64.
+ */
+export function throttleKey(ip: string): string {
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
+  if (mapped) return mapped[1]!;
+  if (!ip.includes(":")) return ip;
+  const [head = "", tail = ""] = ip.split("::");
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const groups = ip.includes("::") ? [...h, ...Array<string>(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t] : ip.split(":");
+  return `${groups.slice(0, 4).map((g) => parseInt(g || "0", 16).toString(16)).join(":")}::/64`;
+}
+
+/**
+ * Record a sign-in attempt, then say whether it may proceed. Recording first means a
+ * burst of parallel requests cannot all pass a check before any failure is written.
+ * A successful sign-in calls clearFailures, so only failures accumulate.
+ */
+export async function registerAttempt(pool: Pool, key: string): Promise<boolean> {
+  const prior = await pool.query<{ n: number }>(
+    `WITH ins AS (INSERT INTO login_attempts (ip) VALUES ($1))
+     SELECT count(*)::int AS n FROM login_attempts WHERE ip = $1 AND at > now() - make_interval(mins => $2)`,
+    [key, LOGIN_WINDOW_MINUTES]
   );
-  return (r.rows[0]?.n ?? 0) >= LOGIN_MAX_FAILURES;
-}
-
-export async function recordFailure(pool: Pool, ip: string): Promise<void> {
-  await pool.query("INSERT INTO login_attempts (ip) VALUES ($1)", [ip]);
   await pool.query("DELETE FROM login_attempts WHERE at < now() - interval '1 day'");
+  return (prior.rows[0]?.n ?? 0) < LOGIN_MAX_FAILURES;
 }
 
-export async function clearFailures(pool: Pool, ip: string): Promise<void> {
-  await pool.query("DELETE FROM login_attempts WHERE ip = $1", [ip]);
+export async function clearFailures(pool: Pool, key: string): Promise<void> {
+  await pool.query("DELETE FROM login_attempts WHERE ip = $1", [key]);
 }
 
 export async function upsertUser(pool: Pool, email: string, role: Role, password: string): Promise<void> {

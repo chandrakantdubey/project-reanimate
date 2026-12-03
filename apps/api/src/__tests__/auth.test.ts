@@ -10,6 +10,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomBytes } from "crypto";
 import type { FastifyInstance } from "fastify";
 import { requiredRole, parseCookies, SESSION_COOKIE } from "../plugins/auth.js";
+import { throttleKey } from "@reanimate/core";
 
 describe("route policy", () => {
   it("keeps replay and auth endpoints public", () => {
@@ -32,6 +33,14 @@ describe("route policy", () => {
   it("parses cookies without trusting order or spacing", () => {
     expect(parseCookies(`a=1; ${SESSION_COOKIE}=tok%3D; b=2`)[SESSION_COOKIE]).toBe("tok=");
     expect(parseCookies(undefined)).toEqual({});
+    expect(parseCookies(`${SESSION_COOKIE}=%`)[SESSION_COOKIE]).toBe("%");
+  });
+  it("throttles IPv6 clients per /64 and IPv4 per address", () => {
+    expect(throttleKey("203.0.113.9")).toBe("203.0.113.9");
+    expect(throttleKey("::ffff:203.0.113.9")).toBe("203.0.113.9");
+    expect(throttleKey("2001:db8:1:2:aaaa::1")).toBe("2001:db8:1:2::/64");
+    expect(throttleKey("2001:db8:1:2:ffff:ffff:ffff:ffff")).toBe("2001:db8:1:2::/64");
+    expect(throttleKey("2001:db8::1")).toBe("2001:db8:0:0::/64");
   });
 });
 
@@ -50,7 +59,7 @@ describe("sessions and roles", () => {
   const ip = () => `10.${randomBytes(1)[0]}.${randomBytes(1)[0]}.${randomBytes(1)[0]}`;
 
   async function login(email: string, password: string, remoteAddress = ip()) {
-    return app.inject({ method: "POST", url: "/v1/auth/login", remoteAddress, payload: { email, password } });
+    return app.inject({ method: "POST", url: "/v1/auth/login", remoteAddress, headers: { origin: ORIGIN }, payload: { email, password } });
   }
   function sessionCookie(setCookie: string | string[] | undefined): string {
     const raw = Array.isArray(setCookie) ? setCookie[0]! : setCookie!;
@@ -139,6 +148,20 @@ describe("sessions and roles", () => {
       payload: { proposalVersion: 1, reason: "x" },
     });
     expect(noOrigin.statusCode).toBe(403);
+  });
+
+  it("rejects a cross-site login (login CSRF) and a malformed cookie is a 401, not a 500", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/v1/auth/login",
+      remoteAddress: ip(),
+      headers: { origin: "https://evil.example" },
+      payload: viewer,
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.headers["set-cookie"]).toBeUndefined();
+    const bad = await app.inject({ method: "GET", url: "/v1/incidents", headers: { cookie: `${SESSION_COOKIE}=%E0%A4%A` } });
+    expect(bad.statusCode).toBe(401);
   });
 
   it("a forged session cookie is treated as anonymous", async () => {

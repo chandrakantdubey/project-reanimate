@@ -8,9 +8,10 @@ PartOf=reanimate.target
 Type=oneshot
 RemainAfterExit=true
 WorkingDirectory=/opt/reanimate
-ExecStartPre=/usr/bin/sudo -u reanimate bash packages/infra/setup-alertmanager-secret.sh
-ExecStart=/usr/bin/docker compose -f packages/infra/docker-compose.yml up -d --wait
-ExecStop=/usr/bin/docker compose -f packages/infra/docker-compose.yml stop
+# Runs as root, so everything it reads (/opt/reanimate) is root-owned and not writable by the app user
+ExecStartPre=/usr/bin/bash packages/infra/setup-alertmanager-secret.sh
+ExecStart=/usr/bin/docker compose --env-file /opt/reanimate/.env -f packages/infra/docker-compose.yml up -d --wait
+ExecStop=/usr/bin/docker compose --env-file /opt/reanimate/.env -f packages/infra/docker-compose.yml stop
 TimeoutStartSec=300
 
 [Install]

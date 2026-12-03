@@ -41,7 +41,13 @@ export function parseCookies(header: string | undefined): Record<string, string>
   const out: Record<string, string> = {};
   for (const part of (header ?? "").split(";")) {
     const i = part.indexOf("=");
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i <= 0) continue;
+    const raw = part.slice(i + 1).trim();
+    try {
+      out[part.slice(0, i).trim()] = decodeURIComponent(raw);
+    } catch {
+      out[part.slice(0, i).trim()] = raw; // malformed escape: keep raw; it will simply not match a session
+    }
   }
   return out;
 }
@@ -96,6 +102,15 @@ export async function registerAuthPlugin(app: FastifyInstance, config: Config, p
       if (user) request.caller = { kind: "user", role: user.role, actor: user.email, user };
     }
 
+    // CSRF defence in depth (cookies are also SameSite=Lax): any browser-originated
+    // mutation, including login and logout, must come from our own origin.
+    // The service bearer is not a browser credential and is exempt.
+    const mutating = request.method !== "GET" && request.method !== "HEAD";
+    if (mutating && config.PUBLIC_ORIGIN && request.caller.kind !== "service") {
+      if (request.headers["origin"] !== config.PUBLIC_ORIGIN) {
+        return problem(reply, request, 403, "Cross-origin request rejected");
+      }
+    }
     const need = requiredRole(request.method, path);
     if (need === "public") return;
     if (request.caller.kind === "anonymous") return problem(reply, request, 401, "Sign in required");

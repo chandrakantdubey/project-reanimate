@@ -45,5 +45,10 @@ export function loadConfig(): Config {
     console.error(`[Reanimate API] Missing or invalid configuration: ${missing}`);
     process.exit(1);
   }
+  // Fail closed: without PUBLIC_ORIGIN the CSRF Origin check and Secure cookies are off
+  if (result.data.NODE_ENV === "production" && !result.data.PUBLIC_ORIGIN) {
+    console.error("[Reanimate API] PUBLIC_ORIGIN is required when NODE_ENV=production");
+    process.exit(1);
+  }
   return result.data;
 }

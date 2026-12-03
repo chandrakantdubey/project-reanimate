@@ -2,11 +2,12 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
   authenticate,
+  AuthBusyError,
   clearFailures,
   createSession,
   deleteSession,
-  recordFailure,
-  tooManyFailures,
+  registerAttempt,
+  throttleKey,
   SESSION_TTL_MS,
   type Pool,
 } from "@reanimate/core";
@@ -24,8 +25,8 @@ export async function registerAuthRoutes(app: FastifyInstance, pool: Pool, confi
     `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure ? "; Secure" : ""}`;
 
   app.post("/v1/auth/login", { bodyLimit: 4096 }, async (request, reply) => {
-    const ip = request.ip;
-    if (await tooManyFailures(pool, ip)) {
+    const key = throttleKey(request.ip);
+    if (!(await registerAttempt(pool, key))) {
       return reply.status(429).send({
         type: "https://reanimate.dev/errors/rate-limited",
         title: "Too Many Requests",
@@ -35,9 +36,21 @@ export async function registerAuthRoutes(app: FastifyInstance, pool: Pool, confi
       });
     }
     const body = LoginBody.safeParse(request.body);
-    const user = body.success ? await authenticate(pool, body.data.email, body.data.password) : null;
+    let user;
+    try {
+      user = body.success ? await authenticate(pool, body.data.email, body.data.password) : null;
+    } catch (err) {
+      if (!(err instanceof AuthBusyError)) throw err;
+      return reply.status(503).header("Retry-After", "5").send({
+        type: "https://reanimate.dev/errors/busy",
+        title: "Service Unavailable",
+        status: 503,
+        detail: "Too many sign-ins in progress. Try again in a few seconds.",
+        traceId: request.id,
+      });
+    }
     if (!user) {
-      await recordFailure(pool, ip);
+      // The attempt was already recorded by registerAttempt
       // Same answer whether the email exists or not
       return reply.status(401).send({
         type: "https://reanimate.dev/errors/unauthorized",
@@ -47,7 +60,7 @@ export async function registerAuthRoutes(app: FastifyInstance, pool: Pool, confi
         traceId: request.id,
       });
     }
-    await clearFailures(pool, ip);
+    await clearFailures(pool, key);
     const session = await createSession(pool, user.id);
     await pool.query(
       `INSERT INTO audit_events (actor, action, entity_type, entity_id, correlation_id) VALUES ($1, 'login', 'user', $2, $3)`,

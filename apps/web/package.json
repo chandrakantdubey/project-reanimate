@@ -15,9 +15,9 @@
   },
   "dependencies": {
     "@reanimate/contracts": "workspace:*",
-    "next": "15.3.3",
-    "react": "19.1.0",
-    "react-dom": "19.1.0",
+    "next": "15.5.29",
+    "react": "19.1.10",
+    "react-dom": "19.1.10",
     "clsx": "2.1.1",
     "swr": "2.3.3"
   },

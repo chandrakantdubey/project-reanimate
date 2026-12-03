@@ -49,8 +49,17 @@ The lab controller is an isolated privileged component with only predeclared wor
 - Public replay is exported through a redaction and secret-scanning gate and served separately from live integration credentials.
 
 ## Auth strategy
+Public replay uses an **isolated read-only replay** without authentication.
 
-Public replay may use an **isolated read-only replay** without authentication. Live mode must use OIDC or another established auth provider prior to production exposure; no fake local user/role switcher is a security boundary. For an isolated localhost smoke test, use private development-only secrets via `.env` and never ship an open privileged endpoint.
+**Accepted deviation (hosted demo, M7):** the original plan required OIDC or an established provider before public exposure. For the Kiroween hosted demo we instead use a small built-in scheme, because it needs no third-party account and the user set is a handful of invited accounts created from the server shell (no sign-up endpoint):
+
+- scrypt password hashes (random 16-byte salt, constant-time compare, a dummy hash for unknown emails, one error message for both cases); passwords are generated (~144 bits) by `apps/api/src/cli/user.ts` and printed once;
+- sessions are 32 random bytes in an HttpOnly, SameSite=Lax, Secure cookie; only the SHA-256 is stored; 7-day expiry; logout deletes the row; a password or role change ends the user's sessions;
+- roles viewer < operator < approver, enforced server-side by one policy table; unlisted `/v1` routes fail closed (GET needs viewer, anything else needs approver);
+- every browser mutation, including login and logout, must carry `Origin: PUBLIC_ORIGIN`; the API refuses to start in production without `PUBLIC_ORIGIN`;
+- sign-in throttling: 10 attempts per 15 minutes per IPv4 address or IPv6 /64, recorded before the password is checked; at most 2 scrypt hashes run at once. There is deliberately no per-account lockout, so a stranger cannot lock the judge account out.
+
+Revisit with OIDC before any use beyond the demo.
 
 ## Audit and privacy
 
@@ -60,19 +69,23 @@ Append-only audit records: actor ID, action, target ID, correlation ID, timestam
 
 Autonomous deployment/rollback; `kubectl apply/delete`; GitHub merge to protected branch; updating unrelated repository paths; executing remote commands from LLM output; sending private repo/cluster secrets to a model; displaying unredacted operational logs in public replay.
 
-## Implementation status (30 Nov 2026)
+## Implementation status (3 Dec 2026)
 
 | Control | Status |
 |---|---|
 | Webhook bearer secret, 128 KB limit, schema validation | Implemented; tests for 401, 413, 422 |
-| Private API bearer secret; browser never receives it | Implemented; server-side proxy, E2E check on served HTML/JS |
-| Per-user auth, CSRF, RBAC, project isolation | **Not implemented.** One shared secret, one project; keep the live stack on localhost |
+| Service bearer secret (scripts, tests) | Implemented; treated as approver; the web app no longer holds it, E2E check on served HTML/JS |
+| Per-user auth, CSRF, RBAC | Implemented as described under Auth strategy; API tests for 401, 403 (role and cross-origin), 429, malformed cookies; E2E sign-in, redirect and sign-out. **Not implemented:** project isolation (one project) and role-aware hiding of controls (a lower role sees the API's 403 message) |
+| Hosted-demo abuse limits | 12 lab runs per rolling 24 h for signed-in users (429); 300k model tokens per 24 h (investigation fails before calling the model); unmerged Reanimate PRs closed after 24 h, never merged |
+| Network exposure (hosted demo) | Caddy on 80/443 forwards only to the web app on 127.0.0.1:3000 and returns 404 for `/internal/*`, `/metrics`, `/healthz`, `/readyz`; Docker ports bound to 127.0.0.1; API, checkout and payment listen on all interfaces for the Docker telemetry stack, ufw admits only the compose subnet 172.30.0.0/24, and the EC2 security group allows only 22 (one address), 80 and 443 |
+| Host privilege separation | Code and `.env` root-owned (`.env` root:reanimate 0640); services run as the unprivileged `reanimate` user with systemd sandboxing and may write only to `/var/lib/reanimate`; the shop services get no `.env` at all |
+| Dependencies | Next.js 15.5.29 / React 19.1.10 (patched for CVE-2025-66478 and later advisories). Remaining `pnpm audit --prod` items are build-time or not reachable: PostCSS (build only), sharp (image optimiser disabled), Playwright (optional peer, tests only), cross-spawn (Windows only), zod 3 memory use (bodies capped at 1 MB by Caddy, 4 KB on login) |
 | Ground-truth isolation | Scenario selector stays in `lab_run_ground_truth` and the lab module; neutral commits, release IDs and labels; generic prompt |
 | Telemetry and repo content as untrusted data | Evidence wrapped in markers in the prompt; pattern-based redaction of injection text in logs; [poisoned-log run](evaluation/README.md#prompt-injection-through-logs) |
 | Model output validation | Zod schema; every cited evidence ID must belong to the investigation; bounded repair retries |
 | Deterministic remediation policy | One file (`src/config/checkout.ts`), one key, restoration only, diff touches nothing else, value must equal the previous deployed revision |
 | Verifier isolation | Child process with an empty environment (PATH only), private temp dir, 30 s timeout, 1 MB output cap. **Not yet:** network egress denial, CPU/memory caps, non-root container. Needed before running anything but the fixed oracle |
 | Approval binding and PR gates | Diff hash + base SHA + policy version; PR job rechecks approval, verification, branch freshness and recomputed diff hash |
-| GitHub credentials | `gh` CLI login on the worker host ([ADR 0004](adr/0004-gh-cli.md)); no token in env; broader scopes than a GitHub App |
+| GitHub credentials | `gh` CLI ([ADR 0004](adr/0004-gh-cli.md)). Locally: the developer's `gh` login. Hosted demo: a fine-grained `GH_TOKEN` limited to the workload repository with Contents, Pull requests and Issues read/write (Issues because each PR closes a tracking issue) |
 | Secrets in repo/history | gitleaks in CI; full-history scan clean |
 | Lab controls | Fixed actions only (one config key, one latency value); no arbitrary targets, refs or commands; one active run; TTL reset |

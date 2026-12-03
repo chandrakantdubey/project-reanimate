@@ -13,18 +13,18 @@ WorkingDirectory=/opt/reanimate/services/shop/checkout
 Environment=NODE_ENV=production
 Environment=HOME=/var/lib/reanimate
 Environment=HOST=0.0.0.0
-ExecStart=/usr/bin/node --env-file-if-exists=../../../.env dist/index.js
+ExecStart=/usr/bin/node dist/index.js
 Restart=on-failure
 RestartSec=3
 MemoryMax=256M
 
-# Hardening: no privilege gain, read-only system, writable app dir and state dir only
+# Code under /opt/reanimate is root-owned and read-only to this user; it may write only here
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
 PrivateDevices=true
-ReadWritePaths=/opt/reanimate /var/lib/reanimate
+ReadWritePaths=/var/lib/reanimate
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectKernelLogs=true

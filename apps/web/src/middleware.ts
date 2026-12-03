@@ -28,6 +28,6 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  // Skip Next internals and static files
-  matcher: ["/((?!_next/|favicon\\.ico|.*\\.(?:png|svg|jpg|ico|webp|txt)$).*)"],
+  // Skip only Next internals and the favicon; every other path goes through the gate
+  matcher: ["/((?!_next/|favicon\\.ico$).*)"],
 };

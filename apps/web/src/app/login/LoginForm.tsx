@@ -2,9 +2,16 @@
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
-/** Only same-site relative paths are allowed as a post-login destination */
+/** Only same-origin paths are allowed as a post-login destination (resolved the way the browser would) */
 function safeNext(value: string | null): string {
-  return value && value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\") ? value : "/incidents";
+  if (!value || !value.startsWith("/")) return "/incidents";
+  try {
+    const url = new URL(value, window.location.origin);
+    if (url.origin !== window.location.origin) return "/incidents";
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return "/incidents";
+  }
 }
 
 export function LoginForm() {

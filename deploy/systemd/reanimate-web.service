@@ -18,13 +18,13 @@ Restart=on-failure
 RestartSec=3
 MemoryMax=768M
 
-# Hardening: no privilege gain, read-only system, writable app dir and state dir only
+# Code under /opt/reanimate is root-owned and read-only to this user; it may write only here
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
 PrivateDevices=true
-ReadWritePaths=/opt/reanimate /var/lib/reanimate
+ReadWritePaths=/var/lib/reanimate /opt/reanimate/apps/web/.next/cache
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectKernelLogs=true
