@@ -22,7 +22,11 @@ export async function middleware(req: NextRequest) {
       { status: 401 }
     );
   }
-  const login = new URL("/login", req.url);
+  // req.url carries Next's own listen address (localhost:3000) behind Caddy, so rebuild the
+  // public URL from Host and X-Forwarded-Proto. Caddy serves a single site name, so Host is ours.
+  const host = req.headers.get("host") ?? req.nextUrl.host;
+  const proto = req.headers.get("x-forwarded-proto") === "https" ? "https" : req.nextUrl.protocol.replace(":", "");
+  const login = new URL(`${proto}://${host}/login`);
   login.searchParams.set("next", `${pathname}${search}`);
   return NextResponse.redirect(login);
 }

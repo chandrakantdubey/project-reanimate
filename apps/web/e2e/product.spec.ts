@@ -88,7 +88,8 @@ test.describe("public surfaces", () => {
   });
   test("replay API rejects writes", async ({ request }) => {
     const res = await request.post("/api/reanimate/replay/incidents/scenario-a", { data: {} });
-    expect([404, 405]).toContain(res.status());
+    // 403 when PUBLIC_ORIGIN is set (no same-origin Origin header), otherwise no such route
+    expect([403, 404, 405]).toContain(res.status());
   });
 });
 

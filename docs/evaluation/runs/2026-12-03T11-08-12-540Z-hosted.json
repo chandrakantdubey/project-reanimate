@@ -1,0 +1,75 @@
+{
+  "scenario": "a",
+  "startedAt": "2026-12-03T11:08:12.540Z",
+  "steps": [
+    {
+      "at": "2026-12-03T11:08:12.721Z",
+      "name": "lab run started",
+      "runId": "011aa8c0-9f9f-4d97-b846-b3b8611079e4"
+    },
+    {
+      "at": "2026-12-03T11:09:38.016Z",
+      "name": "incident detected",
+      "incidentId": "5e8a936e-04c0-45cc-9ec8-72adfee2ae8a",
+      "secondsSinceStart": 85,
+      "traffic": {
+        "sent": 404,
+        "ok": 116,
+        "failed": 287
+      }
+    },
+    {
+      "at": "2026-12-03T11:09:43.039Z",
+      "name": "investigation complete",
+      "investigationId": "ae8bc0d3-aecb-41e0-9b01-15cb5d56211c",
+      "state": "hypothesis_ready",
+      "model": "api.ai.kodekloud.com/gpt-6-luna",
+      "modelCalls": 1,
+      "tokens": 3234,
+      "evidence": 14,
+      "confidence": "high",
+      "hypothesis": "Checkout’s payment deadline was reduced from 800 ms to 100 ms, below the payment service’s roughly 300 ms processing time; checkout therefore aborts calls around 100 ms and returns 504 while payment continues processing."
+    },
+    {
+      "at": "2026-12-03T11:09:49.091Z",
+      "name": "proposal verified",
+      "proposalId": "c43f63a7-b044-4a6d-aa9f-0726fa0c065d",
+      "state": "awaiting_approval",
+      "diffHash": "f99f3990d18ced2d",
+      "baseSha": "f2ba873d"
+    },
+    {
+      "at": "2026-12-03T11:09:49.098Z",
+      "name": "approved exact diff identity"
+    },
+    {
+      "at": "2026-12-03T11:10:05.142Z",
+      "name": "draft PR opened",
+      "prUrl": "https://github.com/chandrakantdubey/reanimate-shop-workload/pull/10"
+    },
+    {
+      "at": "2026-12-03T11:10:05.142Z",
+      "name": "evaluation",
+      "expected": "client_config",
+      "classified": "client_config",
+      "match": true
+    },
+    {
+      "at": "2026-12-03T11:10:11.189Z",
+      "name": "lab reset to baseline"
+    },
+    {
+      "at": "2026-12-03T11:11:31.293Z",
+      "name": "incident resolved by Alertmanager"
+    }
+  ],
+  "incidentId": "5e8a936e-04c0-45cc-9ec8-72adfee2ae8a",
+  "investigationId": "ae8bc0d3-aecb-41e0-9b01-15cb5d56211c",
+  "remediation": {
+    "proposalId": "c43f63a7-b044-4a6d-aa9f-0726fa0c065d",
+    "prUrl": "https://github.com/chandrakantdubey/reanimate-shop-workload/pull/10"
+  },
+  "expected": "client_config",
+  "classified": "client_config",
+  "finishedAt": "2026-12-03T11:11:31.294Z"
+}
