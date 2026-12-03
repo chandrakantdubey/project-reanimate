@@ -38,5 +38,5 @@ apps/api test:unit:       Tests  30 passed (30)
   ✓  24 [desktop] › e2e/product.spec.ts:145:3 › live product › the API secret never reaches the browser (3.1s)
   24 passed (39.0s)
 
-## Public-surface E2E against the live host (deployed commit 6039c55)
-  12 passed (14.0s)
+## Public-surface E2E against the live host (deployed commit 3651f6a)
+  12 passed (13.3s)
