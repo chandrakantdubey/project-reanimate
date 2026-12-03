@@ -2,7 +2,9 @@
 # and forwards only to the Next.js web app on loopback. The API, shop and telemetry
 # ports are never proxied. Replace the site name if the public IP changes.
 43-205-111-8.sslip.io {
-	encode zstd gzip
+	# Never compress the live event stream: gzip buffers small events and the page stops updating
+	@compressible not path /api/reanimate/incidents/*/events
+	encode @compressible zstd gzip
 
 	header {
 		Strict-Transport-Security "max-age=31536000"

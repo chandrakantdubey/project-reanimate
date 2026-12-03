@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
   // The app uses no next/image; turning the optimiser off removes the sharp/libvips path
   images: { unoptimized: true },
   poweredByHeader: false,
+  // Caddy compresses in front of us; Next's own gzip would buffer the incident event stream
+  compress: false,
   // No NEXT_PUBLIC secrets: the browser calls /api/reanimate/*, which adds the
   // bearer token on the server (see src/app/api/reanimate/[...path]/route.ts).
 };

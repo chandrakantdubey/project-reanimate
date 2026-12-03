@@ -32,6 +32,13 @@ export function IncidentActions({ incidentId, investigationId, investigationStat
     return () => source.close();
   }, [incidentId, router]);
 
+  // Fallback when a proxy holds the event stream back: poll while work is in progress
+  const working = (investigationState !== null && ACTIVE.has(investigationState)) || proposals.some((p) => ["patch_proposed", "verifying", "pr_pending"].includes(p.state));
+  useEffect(() => {
+    if (!working) return;
+    const t = setInterval(() => router.refresh(), 5000);
+    return () => clearInterval(t);
+  }, [working, router]);
   async function run(fn: () => Promise<unknown>) {
     setBusy(true);
     setError(null);
