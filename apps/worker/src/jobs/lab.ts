@@ -139,8 +139,8 @@ async function startRun(runId: string, data: LabJobData, pool: Pool, config: Wor
 
   await setRunStatus(pool, runId, "injecting");
   if (data.scenario === "scenario_a") {
-    await commitTimeout(config, FAULT_TIMEOUT_MS, "chore: tune checkout client settings");
-    await deployHead(pool, config);
+    const sha = await commitTimeout(config, FAULT_TIMEOUT_MS, "chore: tune checkout client settings");
+    await deployHead(pool, config, sha);
   } else if (data.scenario === "scenario_b") {
     await setPaymentLatency(config, FAULT_PAYMENT_LATENCY_MS);
   } else {
@@ -153,8 +153,8 @@ async function startRun(runId: string, data: LabJobData, pool: Pool, config: Wor
 async function resetRun(runId: string, pool: Pool, config: WorkerConfig) {
   stopTraffic(runId);
   await setPaymentLatency(config, BASELINE_PAYMENT_LATENCY_MS);
-  await commitTimeout(config, BASELINE_TIMEOUT_MS, "chore: update checkout client settings");
-  await deployHead(pool, config);
+  const sha = await commitTimeout(config, BASELINE_TIMEOUT_MS, "chore: update checkout client settings");
+  await deployHead(pool, config, sha);
   await pool.query(
     `UPDATE lab_runs SET status = 'idle', completed_at = now(), cleaned_up_at = now(), updated_at = now()
      WHERE id = $1`,
@@ -205,25 +205,28 @@ export async function reconcileLabRuns(pool: Pool, config: WorkerConfig): Promis
 // ─── Workload actions ────────────────────────────────────────────────────────
 
 /** Ensure the base branch has KEY = value, committing only if it differs. */
-async function commitTimeout(config: WorkerConfig, value: number, message: string): Promise<void> {
+/** Commit the timeout value if it differs; returns the commit that carries it (new or current head) */
+async function commitTimeout(config: WorkerConfig, value: number, message: string): Promise<string> {
   const repo = config.GITHUB_REPO;
   const head = await getBranchHead(repo, config.GITHUB_BASE_BRANCH);
   const file = await getFileAtRef(repo, config.WORKLOAD_CONFIG_PATH, head);
   const current = readConfigValue(file.content, KEY);
-  if (current === value) return;
-  await putFile(
+  if (current === value) return head;
+  return putFile(
     repo, config.GITHUB_BASE_BRANCH, config.WORKLOAD_CONFIG_PATH,
     setConfigValue(file.content, KEY, current, value), file.blobSha, message
   );
 }
 
 /**
- * "Deploy" the head of the base branch to checkout and record a deployment
+ * "Deploy" a revision (default: the head of the base branch) to checkout and record a deployment
  * observation whenever the deployed revision changes (lab commit, reset or a merged PR).
  */
-async function deployHead(pool: Pool, config: WorkerConfig): Promise<void> {
+async function deployHead(pool: Pool, config: WorkerConfig, sha?: string): Promise<void> {
   const repo = config.GITHUB_REPO;
-  const head = await getBranchHead(repo, config.GITHUB_BASE_BRANCH);
+  // Right after our own commit, GitHub can still report the previous branch head for a moment;
+  // deploy the exact commit we just created instead of re-reading the branch.
+  const head = sha ?? (await getBranchHead(repo, config.GITHUB_BASE_BRANCH));
   const file = await getFileAtRef(repo, config.WORKLOAD_CONFIG_PATH, head);
   const value = readConfigValue(file.content, KEY);
   await setCheckoutTimeout(config, value);

@@ -157,5 +157,6 @@ the security reviewer:
 | Mission Control and Incident Room crashed | HTTP 500 in the first Playwright run |
 | Tailwind never ran; an unlayered reset removed all spacing | screenshot review |
 | Login redirect pointed at `https://localhost:3000` behind the proxy | the public-surface E2E run against the live host |
+| Lab sometimes deployed the previous revision: right after its own commit, GitHub still returned the old branch head | recording the demo video: a fault run with 0% errors |
 | Next.js 15.3.3 remote-code-execution advisory | `security-reviewer` agent |
 | App user could edit scripts that root runs | `security-reviewer` agent |
