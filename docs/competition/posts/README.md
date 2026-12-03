@@ -5,9 +5,9 @@ Every number and quote is checked against the repo.
 
 | File | Platform | Title | Angle |
 |---|---|---|---|
-| [01-devto.md](01-devto.md) | dev.to (**submit this one on Devpost**) | How I got Kiro to build an AI I'd actually let near production | Steering, specs, hooks, custom agents, PBT, with real examples |
-| [02-hashnode.md](02-hashnode.md) | Hashnode | Vibe coding vs specs: I built the same project both ways with Kiro | M1–M6 conversational vs M7 spec-driven, what each let through |
-| [03-medium.md](03-medium.md) | Medium | I used an AI with guardrails to build an AI with guardrails | Kiro's guardrails mirrored in the product's guardrails |
+| [01-devto.md](01-devto.md) | dev.to (**submit this one on Devpost**) | I built an AI that isn't allowed to fix production. Kiro built it with me. | What Reanimate does, and the Kiro features that made it good |
+| [02-hashnode.md](02-hashnode.md) | Hashnode | I vibe-coded most of my Kiroween project. Then a spec saved me. | Vibe coding vs a Kiro spec on the same project |
+| [03-medium.md](03-medium.md) | Medium | I used an AI with guardrails to build an AI with guardrails | Kiro's guardrails and Reanimate's, side by side |
 
 ## Publishing
 
@@ -17,8 +17,8 @@ Push the repo first (the dev.to cover image loads from GitHub).
 video. Publish, copy the URL.
 
 **Hashnode:** paste the file body.
-- Title: `Vibe coding vs specs: I built the same project both ways with Kiro`
-- Subtitle: `What a Kiro spec caught that six conversational milestones didn't`
+- Title: `I vibe-coded most of my Kiroween project. Then a spec saved me.`
+- Subtitle: `Vibes got it built. A Kiro spec got it working on the internet.`
 - Tags: `kiro`, `ai`, `software-engineering`, `devops`
 - Cover: `https://raw.githubusercontent.com/chandrakantdubey/project-reanimate/main/docs/assets/incident-room.png`
 - `%[url]` renders the video.
