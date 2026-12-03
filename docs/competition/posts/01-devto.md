@@ -1,139 +1,129 @@
 ---
-title: I gave an AI the pager. Then I took away its root password.
+title: How I got Kiro to build an AI I'd actually let near production
 published: false
-description: Building Reanimate for the Kiroween 2026 hackathon - an incident investigator that has to cite its evidence, and a human who approves every change.
+description: Steering, specs, hooks and two paranoid custom agents - how I built an AI incident investigator with Kiro for the Kiroween 2026 hackathon.
 tags: kiro, ai, sre, devops
 cover_image: https://raw.githubusercontent.com/chandrakantdubey/project-reanimate/main/docs/assets/incident-room.png
 ---
 
-*Written for the Kiroween 2026 hackathon (Frankenstein category). Built with Kiro.*
+*Written for the Kiroween 2026 hackathon (Frankenstein category).*
 
-Every on-call engineer knows the 3 a.m. alert. It is very confident that something is broken and
-completely silent on why. The why lives in four browser tabs: a metrics dashboard, a log search, a
-trace viewer and `git log`, which is where you go to find out who to be quietly disappointed in.
+I wanted to build an AI that investigates production incidents. I did not want to build an AI that
+"fixes" production, because I have read post-mortems. So the project had an awkward requirement: an
+AI coding agent had to build a system whose whole point is not trusting AI.
 
-The fashionable fix is to hand all of it to an AI agent and let it "remediate". I have read enough
-post-mortems to know how that story ends, so I built the opposite: an AI that does the reading and
-the reasoning, has to show its work, and is allowed to touch exactly one configuration value after a
-human says yes.
-
-It's called **Reanimate**. Two-and-a-half-minute demo:
+The result is **Reanimate**. It turns a real alert into a diagnosis that must cite evidence, and only
+for a configuration regression does it propose a one-line fix. The fix is tested in a sandbox and
+approved by a human, then opened as a draft pull request. Nothing merges or deploys by itself.
 
 {% embed https://youtu.be/kapCVUyWxAY %}
 
-Live demo: https://43-205-111-8.sslip.io (the replays need no account) ·
-Code: https://github.com/chandrakantdubey/project-reanimate
+Live demo: https://43-205-111-8.sslip.io (replays need no account) ·
+Code and the full `.kiro/` folder: https://github.com/chandrakantdubey/project-reanimate
 
-## The creature
+This post is about how Kiro built it, and which Kiro features did the heavy lifting.
 
-The Frankenstein category asks you to stitch together parts that have no business being in the same
-body. Reanimate is:
+## Steering: rules with reasons, in every turn
 
-- **Prometheus + Alertmanager** - the nerves. They notice the pain and scream.
-- **Loki, Tempo, OpenTelemetry** - the memory. What every service said and did.
-- **Git history and diffs** - the past. What changed, and when, and by whom.
-- **An LLM under a strict JSON schema** - the brain, on a short leash.
-- **A credential-free sandbox** - where a fix has to prove itself before anyone believes it.
-- **A human with a GitHub button** - the hand on the switch.
+I started with product documents describing what Reanimate must and must not do. Kiro turned them into
+four steering files: product, security, tech stack and testing. With no front matter they're included
+in every agent turn, so the rules travel with every edit instead of living in my memory.
 
-None of these parts is exotic. Getting them to agree on one piece of cited evidence is the hard bit.
-
-## Same symptoms, different causes
-
-The demo shop is three tiny Node services: storefront → checkout → payment, with real HTTP calls,
-real traces, real logs. The Incident Lab can break it in two ways that look identical from outside:
-checkout returns 504s, and the same generic alert fires.
-
-| | Fault | The right move |
-|---|---|---|
-| A | A deploy cuts checkout's payment deadline from 800 ms to 100 ms. Payment is fine at ~300 ms. | Restore the config. |
-| B | Payment itself slows to ~1.5 s. Checkout is untouched. | Do **not** touch checkout. Go yell at payment. |
-
-If your AI "fixes" B by raising checkout's timeout, congratulations: you have built an automated way
-to hide an outage. The investigation never learns which fault was injected. One alert rule, one
-prompt, one pipeline for both. The steering file for the project says it bluntly:
+The rule that earned its keep:
 
 > Scenario IDs, fault names, expected remediation values, oracle, and lab control metadata MUST NEVER
 > enter: alert labels, evidence metadata, model prompts, candidate ranking, or investigator-visible
 > repository context.
 
-The first prompt Kiro drafted named both scenarios and the signal that tells them apart. With that
-rule in the steering, it threw its own draft away. That's the single most useful thing a steering
-file did on this project.
+Reanimate's demo has two faults with identical symptoms. A bad config deploy needs a fix. A slow
+downstream service must *not* be "fixed" by loosening the caller's timeout. If the investigation ever
+learns which fault was injected, the whole evaluation is fake.
 
-## Code gathers, the model interprets
+Kiro's first draft of the investigation prompt named both scenarios and the signal that separates
+them. With that rule in the steering, the agent flagged its own draft and rewrote it as one generic
+prompt for every incident. That is a bug I would not have caught by reading code. It looked like a
+perfectly good prompt.
 
-The model never queries anything. Code collects a bounded, redacted bundle around the alert time:
-metric series, the most telling log lines, the slowest or failing trace spans, deployment diffs, and
-**gaps** ("no deployment of checkout in the 30 minutes before" is evidence too). Every item gets an ID
-and a SHA-256.
+What I learned: write steering as **prohibitions with reasons**, not preferences. "Policy enforcement
+is deterministic code, not LLM judgment" kept remediation to one allow-listed key checked in code.
+"Never fabricate test results" is why the evaluation records include the runs that failed.
 
-Then the model has to answer in a schema, and every citation is checked against the IDs that
-actually exist in this investigation:
+## Specs: I built it both ways
 
-```ts
-const cited: string[] = [
-  ...(parsed.analysis?.timeline ?? []).flatMap((t) => t.evidenceIds),
-  ...(parsed.analysis?.ruledOut ?? []).flatMap((r) => r.evidenceIds),
-];
-for (const id of cited) {
-  if (!validEvidenceIds.has(id)) {
-    throw new Error(`Model analysis cited non-existent evidence ID: ${id}. Cite only IDs shown after "ID:".`);
-  }
+There are eight milestone specs in `.kiro/specs`, from foundation to the hosted demo, with
+requirements written as WHEN … THE SYSTEM SHALL acceptance criteria and task lists: 68 tasks, 63 done,
+and the 5 open ones left visibly open rather than quietly ticked.
+
+The interesting part is that I used them two ways.
+
+**Milestones 1-6** I built conversationally, with the specs as reference. It was fast. It also shipped
+bugs that every test passed:
+
+- The alert rule queried a metric no service exported. Valid rule, permanently calm.
+- Traces had one span, because checkout injected the wrong context and payment never read it.
+- No logs reached Loki, so the investigator had quietly been working with one sense missing.
+
+All three surfaced only when I broke the system on purpose and waited for an alert that never came.
+
+**Milestone 7** (putting it on the internet for judges) ran task by task from its spec: requirements,
+design, then 11 tasks from database migration to deployment. The last task was "deploy and verify the
+acceptance checks on the live host": only ports 22, 80 and 443 reachable, internal paths returning 404
+through the proxy, 401 for anonymous calls, 403 cross-origin, 429 on the login throttle.
+
+That last task found a bug no local test could: behind the reverse proxy, the sign-in redirect pointed
+judges at `https://localhost:3000`. Fixed before any judge saw it.
+
+My takeaway on spec-driven versus vibe coding: the spec matters less than **how it ends**. The specs
+that ended in "tests pass" let bugs through. The one that ended in "verify on the real thing" caught them.
+
+## Hooks: four small automations, one of them essential
+
+| Hook | Trigger | What it does |
+|---|---|---|
+| TypeScript Check on Save | `PostFileSave` on `.ts/.tsx` | typechecks only the package that owns the file |
+| Run Unit Tests on Test File Save | `PostFileSave` on `.test.ts` | runs the unit and property suites |
+| Verify Task Completion | `PostTaskExec` | asks the agent to check the task against its acceptance criteria: *"Do not mark tasks complete based solely on file creation - verify real behavior."* |
+| Block commits that contain .env secret values | `PreToolUse` on shell | blocks `git commit`/`git push` if the diff contains any value from `.env` |
+
+The last one exists because the agent commits and pushes by itself:
+
+```json
+{
+  "name": "Block commits that contain .env secret values",
+  "trigger": "PreToolUse",
+  "matcher": "execute_bash",
+  "action": { "type": "command", "command": "node scripts/kiro-hooks/secret-guard.mjs", "timeout": 20 }
 }
 ```
 
-Hallucinate a citation and your whole answer goes in the bin, with a repair message and a bounded
-retry. No metrics at all? Then it answers `insufficient_evidence` without a model call, because
-there's nothing to reason about and I'm not paying tokens for vibes.
+I tested it by staging a real secret. It blocked the commit with exit code 2 and printed only the
+variable's name, never the value. Humbling confession: the first version of the typecheck hook read a
+field that doesn't exist, so for a while it checked nothing very efficiently. Test your hooks with a
+sample event.
 
-On the hosted demo each investigation is one model call of 7.5-8.5k tokens (about 3k in, 4.3-5.3k
-out), 25-35 seconds after the incident appears. The output isn't just a hypothesis: it's a timeline of
-what changed, and a list of other causes it checked and ruled out, each with the numbers that decided
-it. In the UI every citation is a chip that jumps to the evidence.
+## Custom agents: reviewers with a clean conscience (and context)
 
-I picked the model by measurement, not by brand. Of 63 models the endpoint listed, my key could use 6.
-I replayed the same stored evidence bundles against all of them:
+An agent that just wrote the code tends to agree with it. So I made two read-only custom agents in
+`.kiro/agents/` and ran them with fresh context.
 
-- one cited a list index as an evidence ID (rejected, every attempt),
-- one blamed an unrelated deploy in the window - the merge that had *raised* the timeout,
-- three timed out or truncated,
-- `gpt-6-luna` got both right in one call each.
+**`security-reviewer`** reviews a diff before anything goes public: auth, sessions, roles, network
+exposure, secrets, abuse limits. I ran it on the hosted-demo changes on launch day. Its first finding
+was **Critical**: my Next.js 15.3.3 was in the range of CVE-2025-66478, an unauthenticated remote code
+execution bug. Its second was **High**: scripts that run as root lived in a directory the app's user
+could write, a neat path from "web app compromised" to "root". Both were fixed before the demo was
+public. I'm fairly sure I would have shipped both.
 
-The "blamed the benign deploy" failure is exactly the mistake a tired human makes at 3 a.m. Good to
-know which models share it.
+**`submission-auditor`** checks the repo against the hackathon rules and flags every claim in my docs
+that no file backs up. It caught my own write-up claiming things it couldn't prove, and two documents
+that disagreed about a token count. A twin config lets it run from **Kiro CLI** too. Honest caveat: in
+non-interactive mode the CLI refused the agent's shell commands despite its allow-list, so that run
+audited with file reads only.
 
-## A patch has to earn its way in
+## Property-based tests for the parts that must never break
 
-Only a configuration regression gets a fix, and the fix isn't creative: it restores the value from
-the previous deployed revision. Deterministic policy, not model judgment: one allow-listed file, one
-key, restoration only, the diff may touch nothing else.
-
-The patch is then tested in a sandbox with an empty environment: the **old** value must fail an
-independent regression test and the **new** one must pass. If the old value passes, the fix isn't
-fixing anything and the proposal dies.
-
-Approval binds to the exact identity of what was tested:
-
-```ts
-if (
-  p.state !== "awaiting_approval" ||
-  p.version !== proposalVersion ||
-  p.diff_hash !== diffHash ||
-  p.base_sha !== baseSha ||
-  p.policy_version !== policyVersion
-) {
-  // 409: the thing you're approving is not the thing that was verified
-}
-```
-
-Opening the pull request is a separate click, it rechecks every gate and branch freshness, and the PR
-is a draft. Reanimate never merges, deploys or rolls back. The service comes back when a person says
-so. When I merged PR #8 on the workload repo, the alert cleared 64 seconds later.
-
-That approval check is property-tested with fast-check against the real API and Postgres: change any
-one of version, diff hash, base SHA or policy version, or move the proposal out of
-`awaiting_approval`, and the answer must be 409 with nothing changed.
+The steering's testing file lists invariants that must have tests. Kiro wrote them with fast-check:
+16 properties, including the one I care about most. Approval of a fix only succeeds if the proposal is
+awaiting approval **and** the diff hash, base commit and policy version match what was verified:
 
 ```ts
 const tampered = fc.oneof(
@@ -144,47 +134,26 @@ const tampered = fc.oneof(
 );
 ```
 
-## How Kiro built it
+Every variant must get a 409 from the real API and leave the database unchanged. This one was added
+late: checking the write-up against the code showed the invariant was enforced but never tested.
 
-Kiro wrote the code. I wrote the rules, made the calls and held the credentials.
+## Did it work?
 
-- **Specs.** Eight milestones, foundation to hosted demo. M1-M6 I built conversationally against the
-  specs. M7 (the public demo) ran task by task from its spec, and the last task was "verify on the real
-  server". The conversational milestones shipped bugs that only a live run exposed. The spec that ended
-  in a live check caught its bugs before anyone else did.
-- **Steering.** Four files: product, security, tech stack, testing. Rules with *reasons* beat
-  preferences. "Never fabricate test results" is why the evaluation records include the runs that
-  failed.
-- **Hooks.** Typecheck the owning package on save, run tests when a test file changes, check a task
-  against its acceptance criteria, and a pre-shell hook that blocks any `git commit` or `git push`
-  whose diff contains a value from `.env`. The agent commits on its own, so this one is not optional.
-  Tested with a staged secret: exit 2, and it prints only the variable name.
-- **Custom agents.** A read-only security reviewer and a submission auditor, each with a fresh context.
-  The security reviewer looked at the hosted-demo diff the day before launch and found that my
-  Next.js 15.3.3 was in range of CVE-2025-66478, an unauthenticated RCE, and that root-run backup
-  scripts lived in a directory the app user could write. Both fixed before anything was public. A
-  reviewer that just wrote the code tends to agree with itself; one with a clean context did not.
-- **Kiro CLI.** The auditor also runs headless from the terminal. Honest footnote: in non-interactive
-  mode the CLI refused its shell commands despite the allow-list, so that run audited with file reads
-  only.
+On the hosted demo, every run diagnosed both faults correctly. The fault reached an incident in
+75-85 seconds and a cited diagnosis 25-35 seconds later, in one model call of 7.5-8.5k tokens. For the
+config regression it opened a verified draft PR. For the slow dependency it refused to patch, which is
+the correct answer. 118 unit and API tests and 24 browser tests pass, and the evaluation records
+include the runs that failed.
 
-## Making it safe to put on the internet
+## If you're starting a Kiro project tomorrow
 
-A hosted demo with a shared judge account is an invitation, so: scrypt passwords and server-side
-sessions, three roles, an Origin check on every browser mutation (including login), login throttling
-recorded *before* the password check, 12 lab runs a day, a daily model-token budget, unmerged demo PRs
-closed after 24 hours, Docker ports on loopback, ufw admitting only the compose subnet, and a deploy
-tree the app user can read but not edit. One EC2 instance, Caddy, HTTPS on an `sslip.io` name.
+1. **Write steering as rules with reasons.** The agent will hold itself to them, including against its
+   own drafts.
+2. **End every spec with a task that touches reality.** Deploy it, break it, watch it.
+3. **Put a pre-shell secret guard in on day one** if your agent can commit.
+4. **Review with a separate agent and a fresh context.** It found what the author agent and I both
+   missed.
 
-## What I learned
-
-The model was the easy part. Everything that makes its answer trustworthy was the work: collecting
-evidence in code, rejecting citations that don't exist, saying "I don't know" when the data is missing,
-and binding the approval to exactly what was tested.
-
-And green tests are a mood, not a proof. I'll write that one up separately, because the list of bugs
-that passed every test is longer than I'd like.
-
-- Demo video: https://youtu.be/kapCVUyWxAY
-- Live demo: https://43-205-111-8.sslip.io
+- Demo: https://youtu.be/kapCVUyWxAY
+- Live: https://43-205-111-8.sslip.io
 - Code: https://github.com/chandrakantdubey/project-reanimate
