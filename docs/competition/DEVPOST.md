@@ -15,7 +15,7 @@ From production alert to verified fix: an AI that must cite its evidence, and a 
 ## Category and bonuses
 
 - Category: **Frankenstein**
-- Bonus: Blog post (URL: [dev.to URL]; also on Hashnode and Medium) · Social Blitz (URL: [your post]) · Best Demo is automatic
+- Bonus: Blog post → https://dev.to/chandrakantdubey/i-built-an-ai-that-isnt-allowed-to-fix-production-kiro-built-it-with-me-jc7 · Social Blitz → https://www.linkedin.com/posts/chandra-kant-dubey_kiroweenhackathon26-share-7534319575480475648-_Kez/ · Best Demo is automatic
 - Not entered: Startup, Student, Ghost of Kiroween Past, Kiro Crew
 
 ## Links
@@ -24,6 +24,8 @@ From production alert to verified fix: an AI that must cite its evidence, and a 
 - Code: https://github.com/chandrakantdubey/project-reanimate (MIT)
 - Workload repo the AI opens PRs on: https://github.com/chandrakantdubey/reanimate-shop-workload
 - Video: https://youtu.be/kapCVUyWxAY
+- Blog: https://dev.to/chandrakantdubey/i-built-an-ai-that-isnt-allowed-to-fix-production-kiro-built-it-with-me-jc7 (also on [Hashnode](https://bluerabbit.hashnode.dev/the-smoke-detector-had-no-sensor-vibe-coding-vs-specs-in-kiro) and [Medium](https://medium.com/@919chandrakant/green-tests-broken-app-how-a-kiro-spec-caught-what-vibe-coding-missed-4b855ab2521b))
+- Social: https://www.linkedin.com/posts/chandra-kant-dubey_kiroweenhackathon26-share-7534319575480475648-_Kez/ (also on [X](https://x.com/__chandrakant__/status/2128552887848673516))
 
 ## Inspiration
 

@@ -15,8 +15,8 @@ Rules: https://kiroween.devpost.com/rules (read on 3 Dec 2026). Devpost text: [D
 | Video under 3 min, public on YouTube, shows the project working, no unlicensed music or trademarks | ✅ https://youtu.be/kapCVUyWxAY (2:31, public, no music, synthetic narration credited in the description) |
 | How Kiro was used (IDE/CLI, agents, hooks, specs vs vibe coding, steering, MCP, PBT, powers) | ✅ [KIRO_USAGE.md](KIRO_USAGE.md) |
 | Pre-existing work disclosed | ✅ [KIRO_USAGE.md#disclosure](KIRO_USAGE.md#disclosure-what-existed-before-kiro) |
-| Blog bonus: third-party platform, mentions "Kiroween 2026 hackathon", published before the deadline | ⬜ Ready to paste: [posts/](posts/README.md) (dev.to, Hashnode, Medium) |
-| Social Blitz: post starts with `#KiroweenHackathon26` | ⬜ Your own words; notes in [BLOG_DRAFT.md](BLOG_DRAFT.md#social-blitz-notes-write-the-post-yourself) |
+| Blog bonus: third-party platform, mentions "Kiroween 2026 hackathon", published before the deadline | ✅ [dev.to](https://dev.to/chandrakantdubey/i-built-an-ai-that-isnt-allowed-to-fix-production-kiro-built-it-with-me-jc7), [Hashnode](https://bluerabbit.hashnode.dev/the-smoke-detector-had-no-sensor-vibe-coding-vs-specs-in-kiro), [Medium](https://medium.com/@919chandrakant/green-tests-broken-app-how-a-kiro-spec-caught-what-vibe-coding-missed-4b855ab2521b) |
+| Social Blitz: post starts with `#KiroweenHackathon26` | ✅ [LinkedIn](https://www.linkedin.com/posts/chandra-kant-dubey_kiroweenhackathon26-share-7534319575480475648-_Kez/), [X](https://x.com/__chandrakant__/status/2128552887848673516) |
 | No repository edits after the deadline | ⬜ Final commit before 4 Dec 2:00 PM PT |
 
 ## Demo video script (target 2:45)
@@ -42,6 +42,6 @@ Record against the live host. Cut only waiting time; do not reorder events or ed
 
 - [ ] Re-read the rules page for changes
 - [x] Upload the video (public) and paste the link into Devpost and the README
-- [ ] Publish the blog and social posts, paste both URLs
+- [x] Publish the blog and social posts, paste both URLs
 - [ ] Paste the testing instructions with the judge password into the private field
 - [ ] Confirm CI is green on `main`

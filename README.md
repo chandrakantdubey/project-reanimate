@@ -15,6 +15,7 @@ verified in isolation, approved by a human against its exact identity, and opene
 | | |
 |---|---|
 | **Demo video** | **https://youtu.be/kapCVUyWxAY** (2:31) |
+| **Write-ups** | [dev.to](https://dev.to/chandrakantdubey/i-built-an-ai-that-isnt-allowed-to-fix-production-kiro-built-it-with-me-jc7) · [Hashnode](https://bluerabbit.hashnode.dev/the-smoke-detector-had-no-sensor-vibe-coding-vs-specs-in-kiro) · [Medium](https://medium.com/@919chandrakant/green-tests-broken-app-how-a-kiro-spec-caught-what-vibe-coding-missed-4b855ab2521b) |
 | **Live app** | **https://43-205-111-8.sslip.io** (hosted on AWS EC2 until the end of judging) |
 | **No account needed** | [Replay A](https://43-205-111-8.sslip.io/replay/scenario-a) and [Replay B](https://43-205-111-8.sslip.io/replay/scenario-b): two real investigations recorded on the hosted demo |
 | **Live lab** | Sign in with the judge account from the Devpost testing instructions, open **Incident Lab**, start a fault, and follow the incident: about 90 s to the alert, about 30 s for the diagnosis, then request, approve and open a real draft PR on [the workload repo](https://github.com/chandrakantdubey/reanimate-shop-workload/pulls) |
