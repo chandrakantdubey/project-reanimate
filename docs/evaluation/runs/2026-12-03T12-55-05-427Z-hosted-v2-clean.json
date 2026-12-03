@@ -1,0 +1,62 @@
+{
+  "scenario": "b",
+  "startedAt": "2026-12-03T12:55:05.427Z",
+  "steps": [
+    {
+      "at": "2026-12-03T12:55:05.538Z",
+      "name": "lab run started",
+      "runId": "7d4c567c-c316-463e-8815-df7a05e1b741"
+    },
+    {
+      "at": "2026-12-03T12:56:25.783Z",
+      "name": "incident detected",
+      "incidentId": "66309046-481e-45dc-b615-3375e56697b2",
+      "secondsSinceStart": 80,
+      "traffic": {
+        "sent": 374,
+        "ok": 99,
+        "failed": 271
+      }
+    },
+    {
+      "at": "2026-12-03T12:56:55.855Z",
+      "name": "investigation complete",
+      "investigationId": "fdcbf614-0918-4cfd-8611-dad0e20c6956",
+      "state": "hypothesis_ready",
+      "model": "api.ai.kodekloud.com/gpt-6-luna",
+      "modelCalls": 1,
+      "tokens": 7732,
+      "evidence": 13,
+      "confidence": "medium",
+      "hypothesis": "Most likely, payment processing latency rose to about 1,500 ms while checkout's payment deadline was 800 ms; checkout aborted the call and returned 504s. Payment p95 rose from 0.345 to 1.94 s, and traces show the payment finishing after caller disconnection."
+    },
+    {
+      "at": "2026-12-03T12:56:58.892Z",
+      "name": "remediation withheld",
+      "reason": "Top hypothesis does not cite a deployment as supporting evidence"
+    },
+    {
+      "at": "2026-12-03T12:56:58.892Z",
+      "name": "evaluation",
+      "expected": "downstream",
+      "classified": "downstream",
+      "match": true
+    },
+    {
+      "at": "2026-12-03T12:57:01.919Z",
+      "name": "lab reset to baseline"
+    },
+    {
+      "at": "2026-12-03T12:58:22.022Z",
+      "name": "incident resolved by Alertmanager"
+    }
+  ],
+  "incidentId": "66309046-481e-45dc-b615-3375e56697b2",
+  "investigationId": "fdcbf614-0918-4cfd-8611-dad0e20c6956",
+  "remediation": {
+    "withheld": "Top hypothesis does not cite a deployment as supporting evidence"
+  },
+  "expected": "downstream",
+  "classified": "downstream",
+  "finishedAt": "2026-12-03T12:58:22.022Z"
+}

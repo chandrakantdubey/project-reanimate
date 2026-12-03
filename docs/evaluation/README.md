@@ -116,8 +116,15 @@ the incident appearing to the investigation completing.
 | [11-57 excerpt-b](runs/2026-12-03T11-57-27-155Z-excerpt-b.json) | local | excerpts | B | downstream ✓ | 75 s | 30 s | 1 | 7,472 | no fix requested |
 | [12-21 hosted-v2](runs/2026-12-03T12-21-23-298Z-hosted-v2.json) | EC2 | excerpts | A | client_config ✓ | 85 s | 25 s | 1 | 7,613 | verified fix, [PR #12](https://github.com/chandrakantdubey/reanimate-shop-workload/pull/12); public Replay A |
 | [12-28 hosted-v2](runs/2026-12-03T12-28-16-417Z-hosted-v2.json) | EC2 | excerpts | B | downstream ✓ | 85 s | 25 s | 1 | 7,558 | no fix requested (A's logs were still inside the 10-minute log window) |
-| [12-35 hosted-v2-replay](runs/2026-12-03T12-35-20-331Z-hosted-v2-replay.json) | EC2 | excerpts | B | downstream ✓ | 80 s | 35 s | 1 | 8,476 | remediation withheld: "Top hypothesis does not cite a deployment"; public Replay B |
+| [12-35 hosted-v2-replay](runs/2026-12-03T12-35-20-331Z-hosted-v2-replay.json) | EC2 | excerpts | B | downstream ✓ | 80 s | 35 s | 1 | 8,476 | remediation withheld: "Top hypothesis does not cite a deployment" (A's deploys still inside the 30-minute deploy window) |
+| [12-55 hosted-v2-clean](runs/2026-12-03T12-55-05-427Z-hosted-v2-clean.json) | EC2 | excerpts | B | downstream ✓ | 80 s | 30 s | 1 | 7,732 | remediation withheld; only deployment evidence is the gap "no deployment in the 30 minutes before"; public Replay B |
 
-With excerpts every run used one model call of 7.5–8.5k tokens (about 3.1k in, 4.4–5.3k out),
-against 3–4k with summaries only. All seven runs were classified correctly. This is still two fault
-types on one workload.
+With excerpts every run used one model call of 7.5–8.5k tokens: 2.8–3.3k in and 4.3–5.3k out (the
+split for each run is in the `investigations` table: prompt_tokens / completion_tokens), against
+3–4k with summaries only. All eight runs were classified correctly. This is still two fault types on
+one workload.
+
+Recovery after the human merge on 30 Nov ([PR #8](https://github.com/chandrakantdubey/reanimate-shop-workload/pull/8)):
+GitHub records the merge at 16:30:59 UTC; the incident's `resolved_at` (Alertmanager) is 16:32:03,
+64 s later. The scenario record for that run stops before recovery (`--no-reset`); these two
+timestamps are the source.

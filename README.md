@@ -37,13 +37,13 @@ different causes, run blind and in random order through the same pipeline
 
 | Fault injected by the lab | Reanimate's diagnosis (gpt-6-luna) | Action | Outcome |
 |---|---|---|---|
-| A checkout deploy lowers the payment timeout 800 → 100 ms; payment still ~300 ms | "Checkout's payment timeout was reduced from 800 ms to 100 ms in the deployment shortly before the alert; payment processing takes about 300 ms, so checkout aborts first" | Restoration to the value at the previous deployed revision, verified, approved, [draft PR #8](https://github.com/chandrakantdubey/reanimate-shop-workload/pull/8) (30 Nov); on the hosted demo [PR #12](https://github.com/chandrakantdubey/reanimate-shop-workload/pull/12) | #8 merged by a human; alert resolved 60 s after deploy |
+| A checkout deploy lowers the payment timeout 800 → 100 ms; payment still ~300 ms | "Checkout's payment timeout was reduced from 800 ms to 100 ms in the deployment shortly before the alert; payment processing takes about 300 ms, so checkout aborts first" | Restoration to the value at the previous deployed revision, verified, approved, [draft PR #8](https://github.com/chandrakantdubey/reanimate-shop-workload/pull/8) (30 Nov); on the hosted demo [PR #12](https://github.com/chandrakantdubey/reanimate-shop-workload/pull/12) | #8 merged by a human; alert resolved 64 s after the merge ([source](docs/evaluation/README.md#runs-on-3-dec-2026-hosted-demo-and-richer-prompt)) |
 | Payment slows to ~1500 ms; checkout unchanged | "Payment processing reached 1500 ms … p95 rose from 0.344 s to 1.96 s, while checkout calls aborted at 800–803 ms" | Remediation withheld: no deployment supports a config change | Alert resolved after the dependency recovered |
 | Metrics and traces unavailable to the investigator | `insufficient_evidence` | No model call, no patch | Gaps shown per source |
 
 On the hosted demo (3 Dec 2026, [records](docs/evaluation/runs/)): detection took 75–85 s from
-fault to incident and the diagnosis 25–35 s more, with one model call of 7.5–8.5k tokens (about
-3k in, 4.5–5.3k out), because the model receives data excerpts and must return an evidence-cited
+fault to incident and the diagnosis 25–35 s more, with one model call of 7.5–8.5k tokens (2.8–3.3k
+in, 4.3–5.3k out), because the model receives data excerpts and must return an evidence-cited
 timeline and a list of ruled-out causes. Both scenarios were classified correctly on every run
 ([results](docs/evaluation/README.md#runs-on-3-dec-2026-hosted-demo-and-richer-prompt)).
 This is a small controlled evaluation on one reference workload, not a claim of general accuracy.

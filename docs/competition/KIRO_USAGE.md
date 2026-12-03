@@ -30,7 +30,7 @@ the Kiroween rules from the artefacts in this repository. Where something was no
 | Surface | Used for |
 |---|---|
 | **Kiro IDE** (agent chat, specs, hooks, steering) | All implementation: 8 milestone specs, the monorepo, tests, infrastructure, docs, the live runs and the EC2 deployment |
-| **Kiro CLI** (`kiro-cli` 3.8.1) | Running the submission auditor headless from a terminal (`kiro-cli chat --agent submission-auditor-cli`), so the same check can run without the IDE |
+| **Kiro CLI** (`kiro-cli` 3.8.1) | Running the submission auditor headless from a terminal (`kiro-cli chat --agent submission-auditor-cli --no-interactive`). Output: [`audits/cli-submission-audit-2026-12-03.md`](audits/cli-submission-audit-2026-12-03.md). Limitation we hit: in non-interactive mode the CLI refused the agent's shell commands despite its `allowedCommands` list, so that run audited with file reads and search only |
 
 The agent did not stop at green builds. It started the stack, injected both faults through the lab,
 waited for the real alerts, read the investigations, approved proposals and opened real draft PRs,
@@ -43,8 +43,8 @@ instructions that forbid edits), and both were used on this build, not just defi
 
 | Agent | What it does | What it actually changed |
 |---|---|---|
-| `security-reviewer` | Reviews a diff before it is exposed on the public host: auth, sessions, roles, network exposure, secrets, lab abuse limits. Reports by severity with file:line, the attack and the smallest fix | Its review of the hosted-demo work (M7) found a **Critical**: Next.js 15.3.3 was in the range of CVE-2025-66478, an unauthenticated remote-code-execution bug. We confirmed it against the Next.js advisory and upgraded to 15.5.29. It also found a **High**: root-run backup and compose scripts lived in a directory the app user could write, a path from app compromise to root. The deploy tree is now root-owned. Its Medium findings (an open redirect bypass with `/%09/`, a check-then-act race in the login throttle, the shop receiving the whole `.env`) were fixed; one (a per-account lockout) was declined on purpose and the reason recorded in `docs/SECURITY.md` |
-| `submission-auditor` (+ `submission-auditor-cli`) | Checks the repo and submission against the Kiroween rules and judging criteria, item by item, PASS / FAIL / CANNOT VERIFY with evidence | Its first run produced seven fixes, including: `.kiro/agents` was untracked, this page claimed "no custom agents", the README quoted a test count with no saved run behind it, and the disclosure was missing. The `-cli` twin reuses the same instructions file (`prompt: file://./submission-auditor.md`) with a shell allow-list of read-only commands, so it can be run from Kiro CLI |
+| `security-reviewer` | Reviews a diff before it is exposed on the public host: auth, sessions, roles, network exposure, secrets, lab abuse limits. Reports by severity with file:line, the attack and the smallest fix | Findings and outcomes: [`audits/security-review-2026-12-03.md`](audits/security-review-2026-12-03.md). Its review of the hosted-demo work (M7) found a **Critical**: Next.js 15.3.3 was in the range of CVE-2025-66478, an unauthenticated remote-code-execution bug. We confirmed it against the Next.js advisory and upgraded to 15.5.29. It also found a **High**: root-run backup and compose scripts lived in a directory the app user could write, a path from app compromise to root. The deploy tree is now root-owned. Its Medium findings (an open redirect bypass with `/%09/`, a check-then-act race in the login throttle, the shop receiving the whole `.env`) were fixed; one (a per-account lockout) was declined on purpose and the reason recorded in `docs/SECURITY.md` |
+| `submission-auditor` (+ `submission-auditor-cli`) | Checks the repo and submission against the Kiroween rules and judging criteria, item by item, PASS / FAIL / CANNOT VERIFY with evidence | Its first run (2 Dec, IDE; output not saved) flagged that `.kiro/agents` was untracked (fixed in `9f60258`), that this page claimed "no custom agents", that the README quoted a test count with no saved run behind it, and that the disclosure was missing. Its CLI run on 3 Dec ([saved](audits/cli-submission-audit-2026-12-03.md)) flagged unpushed commits, claims in this page with no file behind them, a token range that differed between two documents, and an unrecorded "resolved 60 s after merge"; each was fixed or backed with a source. The `-cli` twin reuses the same instructions file (`prompt: file://./submission-auditor.md`) |
 
 Why custom agents: both jobs need a clean context. A reviewer that has just written the code tends
 to agree with it; a fresh read-only agent with its own checklist found the two worst problems in the
@@ -59,10 +59,11 @@ hosted demo.
 | `verify-task-completion` | after a spec task runs | asks the agent to check the task against its acceptance criteria before moving on |
 | `secret-guard-pre-shell` | before every agent shell command | `scripts/kiro-hooks/secret-guard.mjs` exits 2 (blocks the command) if a staged diff or an unpushed commit contains any value from `.env` |
 
-How they changed the work: the secret guard matters because the agent itself commits and pushes;
-it was tested by staging the LLM key, and it blocked the commit. The first version of the typecheck
-hook referenced a variable and a `package.json` field that do not exist, so it silently checked
-nothing; that was found by testing it with a sample event and fixed.
+How they changed the work: the secret guard matters because the agent itself commits and pushes.
+Test with a staged secret: blocked with exit 2, naming only the variable
+([`audits/secret-guard-test-2026-12-03.txt`](audits/secret-guard-test-2026-12-03.txt)). The first
+version of the typecheck hook checked nothing because it read fields that do not exist; it was
+replaced (compare the hook's history in git).
 
 ## Spec-driven development, and how it compared with vibe coding
 
@@ -136,9 +137,8 @@ testing feature; these are ordinary fast-check tests the agent wrote. Latest sav
 
 ## Powers, Kiro Web, Kiro Crew
 
-Not used. No Kiro Powers were installed. Kiro Web was not used. A Kiro Crew app was considered for
-the bonus and dropped because it needs a separate app repository and would have taken time from the
-main product.
+Not used. No Kiro Powers were installed and Kiro Web was not used. We did not build a Kiro Crew app
+(it needs a separate app repository), so the Crew bonus is not entered.
 
 ## What running it for real caught
 

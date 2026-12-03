@@ -294,42 +294,23 @@ export default async function ReplayPage({
                   </div>
                 </section>
               )}
-              {/* Timeline */}
+              {/* Activity log */}
               {recording.timeline.length > 0 && (
                 <section aria-labelledby="timeline-heading">
-                  <h2
-                    id="timeline-heading"
-                    className="text-xs font-medium mb-3"
-                    style={{ color: "var(--color-text-muted)" }}
-                  >
+                  <h2 id="timeline-heading" className="text-xs font-medium mb-3" style={{ color: "var(--color-text-muted)" }}>
                     ACTIVITY LOG
                   </h2>
-                  <div
-                    className="rounded-xl border"
-                    style={{ background: "var(--color-surface-1)", borderColor: "var(--color-border)" }}
-                  >
-                    <ol className="divide-y" style={{ borderColor: "var(--color-border-subtle)" }}>
-                      {recording.timeline.map((ev) => (
-                        <li key={ev.id} className="flex gap-4 px-4 py-3 text-sm">
-                          <time
-                            className="text-xs shrink-0 w-32"
-                            dateTime={ev.occurredAt}
-                            style={{ color: "var(--color-text-muted)" }}
-                          >
-                            {new Date(ev.occurredAt).toLocaleTimeString("en-US", {
-                              hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "UTC",
-                            })}
-                          </time>
-                          <div>
-                            <span className="text-xs font-medium" style={{ color: "var(--color-text-secondary)" }}>
-                              {ev.kind.replace(/_/g, " ")}
-                            </span>
-                            {ev.summary && (
-                              <span className="ml-2" style={{ color: "var(--color-text-primary)" }}>
-                                {ev.summary}
-                              </span>
-                            )}
+                  <div className="rounded-xl border" style={{ background: "var(--color-surface-1)", borderColor: "var(--color-border)" }}>
+                    <ol>
+                      {recording.timeline.map((ev, i) => (
+                        <li key={ev.id} className={`px-4 py-2.5 ${i > 0 ? "border-t border-dashed" : ""}`} style={{ borderColor: "var(--color-stitch)" }}>
+                          <div className="flex items-center gap-2">
+                            <time className="text-xs font-mono" dateTime={ev.occurredAt} style={{ color: "var(--color-text-muted)" }}>
+                              {new Date(ev.occurredAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "UTC" })}
+                            </time>
+                            <span className="text-xs font-medium" style={{ color: "var(--color-text-secondary)" }}>{ev.kind.replace(/_/g, " ")}</span>
                           </div>
+                          {ev.summary && <p className="text-xs mt-0.5" style={{ color: "var(--color-text-primary)" }}>{ev.summary}</p>}
                         </li>
                       ))}
                     </ol>

@@ -85,8 +85,8 @@ Hosted on one EC2 instance behind Caddy with HTTPS, sign-in, roles, Origin check
 
 ## Accomplishments
 
-- Both scenarios classified correctly on every completed gpt-6-luna run, including seven runs on
-  3 Dec (five on the public host), each with one model call of 7.5–8.5k tokens once data excerpts
+- Both scenarios classified correctly on every completed gpt-6-luna run, including eight runs on
+  3 Dec (six on the public host), each with one model call of 7.5–8.5k tokens once data excerpts
   were added. One earlier run failed on a truncated answer; it is in the records.
 - Real draft PRs on a real repository, created only after a passing sandbox check and a human
   approval of the exact diff.
