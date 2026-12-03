@@ -52,8 +52,13 @@ function helpers(page, log) {
     await page.mouse.move(x, y, { steps });
     mouse = { x, y };
   };
+  const t0 = Date.now();
+  page.on("framenavigated", (f) => { if (f === page.mainFrame()) log.push({ t: (Date.now() - t0) / 1000, url: f.url() }); });
   return {
     page,
+    log,
+    signedIn: false,
+    mark(name) { log.push({ t: (Date.now() - t0) / 1000, mark: name }); console.log(`  ${((Date.now() - t0) / 1000).toFixed(1)}s ${name}`); },
     pause: (ms) => page.waitForTimeout(ms),
     async go(path, waitFor) {
       log.push({ at: new Date().toISOString(), goto: path });
@@ -93,8 +98,22 @@ function helpers(page, log) {
   };
 }
 
+/** Sign in through the API in an unrecorded context; only the session cookie reaches the recording */
+async function sessionState(browser) {
+  if (!LOGIN) return undefined;
+  const i = LOGIN.indexOf(":");
+  const ctx = await browser.newContext();
+  const res = await ctx.request.post(BASE + "/api/reanimate/auth/login", {
+    data: { email: LOGIN.slice(0, i), password: LOGIN.slice(i + 1) },
+    headers: { Origin: new URL(BASE).origin },
+  });
+  if (!res.ok()) throw new Error(`login failed: HTTP ${res.status()}`);
+  const state = await ctx.storageState();
+  await ctx.close();
+  return state;
+}
 async function login(h) {
-  if (!LOGIN) return;
+  if (!LOGIN || h.signedIn) return;
   const [user, pass] = LOGIN.split(":");
   await h.go("/login", "form");
   await h.type('input[name="email"]', user);
@@ -131,6 +150,75 @@ const SHOTS = {
     await h.point('table[aria-label="Incidents"] a');
     await h.pause(800);
   },
+  /** The whole scenario A journey on a live instance. Marks let the edit cut waiting time. */
+  async "live-flow"(h) {
+    const { page } = h;
+    const waitText = async (text, ms, reload = false) => {
+      const end = Date.now() + ms;
+      while (Date.now() < end) {
+        if (await page.getByText(text).first().isVisible().catch(() => false)) return true;
+        if (reload) await page.reload();
+        await page.waitForTimeout(3000);
+      }
+      throw new Error(`timed out waiting for "${text}"`);
+    };
+    await h.go("/lab", 'ul[aria-label="Readiness checks"]');
+    h.mark("lab");
+    await h.pause(2500);
+    await h.point(page.getByRole("heading", { name: "Client timeout regression" }));
+    await h.pause(1500);
+    await h.click(page.getByRole("button", { name: "Start this fault" }).first(), 1500);
+    h.mark("started");
+    await waitText("A real alert fired", 240_000);
+    h.mark("alert");
+    await h.pause(1500);
+    await h.click(page.getByText("A real alert fired"), 2500);
+    const incidentUrl = page.url();
+    h.mark("incident");
+    await waitText("Most likely cause", 150_000);
+    await page.waitForTimeout(1500);
+    h.mark("diagnosis");
+    await h.pause(3500);
+    await h.scroll(450, 2500);
+    await h.pause(3000);
+    h.mark("analysis");
+    await h.scroll(650, 3500);
+    await h.pause(3000);
+    await h.scroll(650, 3500);
+    await h.pause(2500);
+    h.mark("chip");
+    await h.click(page.locator('section[aria-labelledby="analysis-heading"] a[href^="#ev-"]').first(), 3500);
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "smooth" }));
+    await h.pause(1500);
+    h.mark("request");
+    await h.click(page.getByRole("button", { name: "Request a verified fix" }), 1500);
+    await waitText("Open the proposed fix", 90_000);
+    await h.pause(1200);
+    await h.click(page.getByText("Open the proposed fix"), 2500);
+    h.mark("proposal");
+    await waitText("Approve exact diff", 90_000);
+    await h.pause(2500);
+    await h.scroll(500, 2500);
+    await h.pause(3500);
+    h.mark("approve");
+    await h.click(page.getByRole("button", { name: "Approve exact diff" }), 2500);
+    await waitText("Open draft PR", 30_000);
+    h.mark("pr-click");
+    await h.click(page.getByRole("button", { name: "Open draft PR" }), 1500);
+    await waitText("Draft PR created", 90_000);
+    await page.waitForTimeout(2000);
+    h.mark("pr-opened");
+    await h.point(page.locator('a[href*="/pull/"]').first());
+    await h.pause(3500);
+    await h.go("/lab", 'ul[aria-label="Readiness checks"]');
+    h.mark("reset");
+    await h.click(page.getByRole("button", { name: /Reset: stop traffic/ }), 2000);
+    await h.pause(2500);
+    await page.goto(incidentUrl);
+    await waitText("It's alive", 240_000, true);
+    h.mark("alive");
+    await h.pause(4000);
+  },
   async lab(h) {
     await login(h);
     await h.go("/lab", 'ul[aria-label="Readiness checks"]');
@@ -146,6 +234,7 @@ if (args.includes("--list") || shots.length === 0) {
 }
 
 const browser = await chromium.launch();
+const storageState = await sessionState(browser);
 for (const name of shots) {
   const shot = SHOTS[name];
   if (!shot) { console.error(`unknown shot ${name}`); continue; }
@@ -153,13 +242,16 @@ for (const name of shots) {
     viewport: { width: 1920, height: 1080 },
     deviceScaleFactor: 1,
     recordVideo: { dir: OUT, size: { width: 1920, height: 1080 } },
+    ...(storageState ? { storageState } : {}),
   });
   await ctx.addInitScript(CURSOR);
   const page = await ctx.newPage();
   const log = [];
   const started = Date.now();
   try {
-    await shot(helpers(page, log));
+    const h = helpers(page, log);
+    h.signedIn = !!storageState;
+    await shot(h);
   } catch (err) {
     console.error(`${name}: ${err.message}`);
   }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { approveProposal, rejectProposal, createPullRequest } from "@/lib/api";
 import { randomUUID } from "@/lib/uuid";
@@ -26,6 +26,13 @@ export function ProposalActions({ proposal, verification, approval }: Props) {
   const [prUrl, setPrUrl] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [showRejectForm, setShowRejectForm] = useState(false);
+  // While the worker is verifying or opening the PR, refresh until the state settles
+  const transient = ["patch_proposed", "verifying", "pr_pending"].includes(proposal.state) || (proposal.state === "awaiting_approval" && !verification);
+  useEffect(() => {
+    if (!transient) return;
+    const t = setInterval(() => router.refresh(), 3000);
+    return () => clearInterval(t);
+  }, [transient, router]);
 
   const canApprove =
     proposal.state === "awaiting_approval" &&
