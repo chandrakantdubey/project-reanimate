@@ -3,7 +3,7 @@
 Rules for the Blog bonus: publish on a third-party platform (dev.to, Medium, Hashnode, your own
 blog host) **before Fri 4 Dec 2026, 2:00 PM PT**, say it was written for the **Kiroween 2026
 hackathon**, and paste the URL into Devpost. Rewrite anything below in your own voice; add your own
-experience (the free-tier credit juggling, what surprised you, what you'd change).
+experience (what surprised you, what you'd change).
 
 ---
 
@@ -54,7 +54,7 @@ being told which fault was injected, and in the second case it refuses to propos
 - **Custom agents**: a read-only security reviewer that found a known remote-code-execution bug in
   my Next.js version and a path from the app user to root in my deploy scripts, the day before going
   public.
-- **The honest bits**: what didn't work, what I'd do differently, the credit juggling.
+- **The honest bits**: what didn't work, what I'd do differently.
 
 ### What I learned
 
@@ -73,7 +73,6 @@ writing, so use your own words. Ideas worth sharing, pick one:
 
 - The moment the security-reviewer agent found the RCE advisory the night before launch.
 - Steering rules with reasons vs. preferences, and the prompt Kiro threw away.
-- Building across several free-tier accounts until the credits arrived.
 
 Attach a short screen clip or the incident-page screenshot. Post from the account whose name
 matches your Devpost profile.

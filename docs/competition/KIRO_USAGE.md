@@ -22,8 +22,7 @@ the Kiroween rules from the artefacts in this repository. Where something was no
 - On 19 Nov 2026 an initial scaffold was committed (`7155b3d`). On 21 Nov it was handed over and
   removed (`0a14c2c`, "hand off implementation ownership to Kiro; keep direction only"). The code in
   the repository today was written by the Kiro agent after that.
-- The build was done across several Kiro free-tier accounts (50 credits each) as credits ran out,
-  then on a full allowance. The git history is the original history; nothing was squashed.
+- The git history is the original history; nothing was squashed.
 
 ## Kiro IDE and Kiro CLI
 

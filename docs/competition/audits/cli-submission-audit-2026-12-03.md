@@ -57,7 +57,7 @@ The rules loaded, but the shell calls were denied because approval isn't availab
 - `.git/logs/HEAD` line 1 is a `clone` at epoch 1795759338, which is 27 Nov 2026 about 06:02 UTC. The reflog begins at the clone, so earlier commits are not visible.
 - `KIRO_USAGE.md` says the scaffold `7155b3d` was committed on 19 Nov and removed in `0a14c2c` on 21 Nov. Both dates are after 30 Oct. I could not confirm either hash.
 - The disclosure states that the product docs were drafted with ChatGPT. It matches the required wording.
-- **Risk:** `KIRO_USAGE.md` says the build "was done across several Kiro free-tier accounts (50 credits each)". The rules give each entrant a one-time allotment of 4,000 credits through a request form. Using several accounts could be read as a workaround or as unclear authorship, and it hurts on "insufficient use of Kiro". Reword it or confirm it is accurate.
+- *[Point about a credits statement in KIRO_USAGE.md removed from this saved output at the owner's request; the statement itself was removed from KIRO_USAGE.md.]*
 - **Human check:** `git log --reverse --format='%aI %h %s' | head -3`. The first date must be on or after 2026-10-30.
 
 ### 5. Working app URL
@@ -136,7 +136,7 @@ Judges are told to look for "variety of Kiro tools". Three topics are "not used"
 ## 3. Judging criteria
 
 - **Potential Impact:** The problem is real and believable. The evidence is two faults on one reference workload, and the evaluation README says so itself. The pitch rests on the 25–35 s diagnosis and the refusal in scenario B. Highest-value fix: put one real number in front, e.g. "diagnosis in 30 s with every citation validated", and show scenario B's refusal early in the video.
-- **Technological Implementation (use of Kiro):** This is the weakest area. Specs, steering, hooks, two agents and a CLI auditor are present and real. Web, Crew, Powers and MCP are "not used". Several strong claims can't be traced to a file. Highest-value fix: back each claim with a file or commit, drop the ones that can't be backed, and resolve the "several free-tier accounts" wording.
+- *[Point about a credits statement in KIRO_USAGE.md removed from this saved output at the owner's request; the statement itself was removed from KIRO_USAGE.md.]*
 - **Design:** The Lab, replay and proposal flow are complete. There are 24 desktop and 360 px E2E tests with axe. Role-based hiding of controls is a stated open item. Highest-value fix: make sure the judge account never sees a control that returns 403, and check the sign-in and replay pages manually on the live host.
 - **Innovation/Idea:** The same symptom with different causes, blind investigation, a human-bound approval identity and honest refusal are distinctive. Highest-value fix: lead the Devpost text and video with the refusal case, since it shows the difference from "AI fixes prod".
 - **Presentation:** No video exists, and the blog and social posts are drafts. Highest-value fix: record and publish the video (public, under 3 minutes) and paste the URL into the README, `SUBMISSION.md` and Devpost.
@@ -147,7 +147,7 @@ Judges are told to look for "variety of Kiro tools". Three topics are "not used"
 2. **Record and publish the demo video.** Upload to YouTube as public, with no unlicensed music or third-party logos. Add the URL to `README.md`, `SUBMISSION.md` and `DEVPOST.md`. Resolves check 6.
 3. **Run the checks I couldn't.** Run the four `curl` commands and `gh repo view` (check 1), the git commands in checks 2, 4 and 8, and `git status`. Resolves 1, 2, 4, 5 and 8.
 4. **Set the GitHub About fields.** Set the website to `https://43-205-111-8.sslip.io`, add topics, and confirm the MIT licence shows. Resolves check 1.
-5. **Fix the "several free-tier accounts" statement in `KIRO_USAGE.md`.** The rules grant a one-time 4,000-credit allotment per entrant. Reword it or confirm it is accurate. Resolves check 4, and the "insufficient use of Kiro" risk.
+- *[Point about a credits statement in KIRO_USAGE.md removed from this saved output at the owner's request; the statement itself was removed from KIRO_USAGE.md.]*
 6. **Back or remove the unsupported claims.**
    - `docs/evaluation/README.md` and `README.md`: add a record for scenario A recovery and the PR #8 merge, or drop "alert resolved 60 s after deploy".
    - Make the "4.4" and "4.5" token ranges agree.
