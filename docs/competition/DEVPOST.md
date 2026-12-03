@@ -15,7 +15,7 @@ From production alert to verified fix: an AI that must cite its evidence, and a 
 ## Category and bonuses
 
 - Category: **Frankenstein**
-- Bonus: Blog post (URL: [your post]) · Social Blitz (URL: [your post]) · Best Demo is automatic
+- Bonus: Blog post (URL: [dev.to URL]; also on Hashnode and Medium) · Social Blitz (URL: [your post]) · Best Demo is automatic
 - Not entered: Startup, Student, Ghost of Kiroween Past, Kiro Crew
 
 ## Links
@@ -23,7 +23,7 @@ From production alert to verified fix: an AI that must cite its evidence, and a 
 - Live app: https://43-205-111-8.sslip.io
 - Code: https://github.com/chandrakantdubey/project-reanimate (MIT)
 - Workload repo the AI opens PRs on: https://github.com/chandrakantdubey/reanimate-shop-workload
-- Video: [YouTube URL]
+- Video: https://youtu.be/kapCVUyWxAY
 
 ## Inspiration
 

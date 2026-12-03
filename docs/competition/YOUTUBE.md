@@ -1,5 +1,7 @@
 # YouTube upload
 
+Published: https://youtu.be/kapCVUyWxAY
+
 File: `video/out/reanimate-demo.mp4` (2:31, 1920×1080, H.264/AAC). Captions: `video/out/reanimate-demo.srt`
 (upload under Subtitles → English). Visibility: **Public**. Built by `video/script/build.py` from
 real recordings of the hosted demo on 3 Dec 2026 (`scripts/video/app-shots.mjs`, `scripts/video/tapes/kiro-tour.tape`);

@@ -14,6 +14,7 @@ verified in isolation, approved by a human against its exact identity, and opene
 
 | | |
 |---|---|
+| **Demo video** | **https://youtu.be/kapCVUyWxAY** (2:31) |
 | **Live app** | **https://43-205-111-8.sslip.io** (hosted on AWS EC2 until the end of judging) |
 | **No account needed** | [Replay A](https://43-205-111-8.sslip.io/replay/scenario-a) and [Replay B](https://43-205-111-8.sslip.io/replay/scenario-b): two real investigations recorded on the hosted demo |
 | **Live lab** | Sign in with the judge account from the Devpost testing instructions, open **Incident Lab**, start a fault, and follow the incident: about 90 s to the alert, about 30 s for the diagnosis, then request, approve and open a real draft PR on [the workload repo](https://github.com/chandrakantdubey/reanimate-shop-workload/pulls) |

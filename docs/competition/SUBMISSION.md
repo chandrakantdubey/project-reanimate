@@ -12,10 +12,10 @@ Rules: https://kiroween.devpost.com/rules (read on 3 Dec 2026). Devpost text: [D
 | Public GitHub repo with the code, assets and instructions | ✅ [project-reanimate](https://github.com/chandrakantdubey/project-reanimate) |
 | Open-source licence detectable in the About section | ✅ MIT, About website and topics set |
 | `/.kiro` at the root, not ignored | ✅ steering, specs m0–m7, hooks, agents |
-| Video under 3 min, public on YouTube, shows the project working, no unlicensed music or trademarks | ✅ Built: `video/out/reanimate-demo.mp4` (2:31, no music, synthetic narration credited). ⬜ Upload: [YOUTUBE.md](YOUTUBE.md) |
+| Video under 3 min, public on YouTube, shows the project working, no unlicensed music or trademarks | ✅ https://youtu.be/kapCVUyWxAY (2:31, public, no music, synthetic narration credited in the description) |
 | How Kiro was used (IDE/CLI, agents, hooks, specs vs vibe coding, steering, MCP, PBT, powers) | ✅ [KIRO_USAGE.md](KIRO_USAGE.md) |
 | Pre-existing work disclosed | ✅ [KIRO_USAGE.md#disclosure](KIRO_USAGE.md#disclosure-what-existed-before-kiro) |
-| Blog bonus: third-party platform, mentions "Kiroween 2026 hackathon", published before the deadline | ⬜ Draft: [BLOG_DRAFT.md](BLOG_DRAFT.md) |
+| Blog bonus: third-party platform, mentions "Kiroween 2026 hackathon", published before the deadline | ⬜ Ready to paste: [posts/](posts/README.md) (dev.to, Hashnode, Medium) |
 | Social Blitz: post starts with `#KiroweenHackathon26` | ⬜ Your own words; notes in [BLOG_DRAFT.md](BLOG_DRAFT.md#social-blitz-notes-write-the-post-yourself) |
 | No repository edits after the deadline | ⬜ Final commit before 4 Dec 2:00 PM PT |
 
@@ -41,7 +41,7 @@ Record against the live host. Cut only waiting time; do not reorder events or ed
 ## Before submitting
 
 - [ ] Re-read the rules page for changes
-- [ ] Upload the video (public) and paste the link into Devpost and the README
+- [x] Upload the video (public) and paste the link into Devpost and the README
 - [ ] Publish the blog and social posts, paste both URLs
 - [ ] Paste the testing instructions with the judge password into the private field
 - [ ] Confirm CI is green on `main`
